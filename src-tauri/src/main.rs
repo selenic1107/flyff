@@ -12,6 +12,7 @@ use std::{ fs, io, os::windows::process, path::{ Path, PathBuf }, sync::Arc, tim
 
 use guard::guard;
 use ipc::FrontendInfo;
+use libscreenshot::WindowCaptureProvider;
 use parking_lot::RwLock;
 use slog::{ Drain, Level, Logger };
 use tauri::{ LogicalSize, Manager, Size, Window };
@@ -76,7 +77,8 @@ fn main() {
                 copy_profile,
                 reset_profile,
                 focus_client,
-                toggle_main_size
+                toggle_main_size,
+                capture_game_window
             ]
         )
         .run(context)
@@ -287,6 +289,63 @@ async fn create_window(profile_id: String, app_handle: tauri::AppHandle) {
     drop(main_window.set_title(format!("{} Neuz | MadrigalStreetCartel", profile_id).as_str()));
     //window.once_global("tauri://close-requested", move |_| app_handle.restart());
 }
+#[tauri::command]
+fn capture_game_window(app_handle: tauri::AppHandle) -> Result<String, String> {
+    let window = app_handle.get_window("client")
+        .ok_or("游戏窗口未找到")?;
+    let window_id = platform::get_window_id(&window).unwrap_or(0);
+    if window_id == 0 {
+        return Err("无法获取游戏窗口ID".into());
+    }
+
+    let provider = libscreenshot::get_window_capture_provider()
+        .ok_or("无法创建截图提供者")?;
+    let img = provider.capture_window(window_id)
+        .map_err(|e| format!("截图失败: {:?}", e))?;
+
+    let width = img.width();
+    let height = img.height();
+
+    // 收集 RGBA 像素数据
+    let mut rgba_data: Vec<u8> = Vec::with_capacity((width * height * 4) as usize);
+    for (_y, row) in img.enumerate_rows() {
+        for (_x, _pos, px) in row {
+            rgba_data.extend_from_slice(&px.0);
+        }
+    }
+
+    // 编码为 PNG
+    let rgba_image = image::RgbaImage::from_raw(width, height, rgba_data)
+        .ok_or("创建图像失败")?;
+    let mut png_bytes: Vec<u8> = Vec::new();
+    let mut cursor = std::io::Cursor::new(&mut png_bytes);
+    image::DynamicImage::ImageRgba8(rgba_image)
+        .write_to(&mut cursor, image::ImageOutputFormat::Png)
+        .map_err(|e| format!("PNG编码失败: {}", e))?;
+
+    // Base64 编码
+    let b64 = base64_encode(&png_bytes);
+    Ok(format!("data:image/png;base64,{}", b64))
+}
+
+fn base64_encode(data: &[u8]) -> String {
+    const CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut result = String::with_capacity((data.len() + 2) / 3 * 4);
+    for chunk in data.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        result.push(CHARS[((triple >> 18) & 0x3F) as usize] as char);
+        result.push(CHARS[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 { result.push(CHARS[((triple >> 6) & 0x3F) as usize] as char); }
+        else { result.push('='); }
+        if chunk.len() > 2 { result.push(CHARS[(triple & 0x3F) as usize] as char); }
+        else { result.push('='); }
+    }
+    result
+}
+
 fn should_disconnect_on_death(config: &BotConfig) -> bool {
     return match config.mode().unwrap() {
         BotMode::Farming => config.farming_config().on_death_disconnect(),

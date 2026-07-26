@@ -415,4 +415,33 @@ impl ImageAnalyzer {
             }
         }
     }
+
+    /// 检测目标 Buff 区域指定网格槽位是否已存在指定颜色的 Buff 图标
+    /// Buff 区域坐标: (307, 75) -> (495, 119)，2行×8列，每格 20x20，间隔 4px
+    /// grid_slot: 0-15，从左到右、从上到下
+    pub fn is_buff_active(&self, buff_color: [u8; 3], grid_slot: u8, tolerance: u8) -> bool {
+        // 计算该网格槽位的像素区域
+        let col = (grid_slot % 8) as u32;
+        let row = (grid_slot / 8) as u32;
+        let cell_size = 24u32; // 20px icon + 4px gap
+        let min_x = 307 + col * cell_size;
+        let min_y = 75 + row * cell_size;
+        let max_x = min_x + 20; // 只检测图标本身 20x20
+        let max_y = min_y + 20;
+
+        let recv = self.pixel_detection(
+            vec![Color::new(buff_color[0], buff_color[1], buff_color[2])],
+            min_x, min_y, max_x, max_y,
+            Some(tolerance),
+        );
+        let mut match_count = 0u32;
+        while let Ok(_point) = recv.recv() {
+            match_count += 1;
+            // 20x20 图标内匹配超过 30 像素即认为 Buff 存在
+            if match_count >= 30 {
+                return true;
+            }
+        }
+        false
+    }
 }

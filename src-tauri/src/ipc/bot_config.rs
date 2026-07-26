@@ -111,6 +111,10 @@ pub struct Slot {
     slot_cooldown: Option<u32>,
     slot_threshold: Option<u32>,
     slot_enabled: bool,
+    /// Buff 图标特征颜色 [R, G, B]，用于检测目标是否已有该 Buff
+    buff_icon_color: Option<[u8; 3]>,
+    /// Buff 图标在目标 Buff 栏网格中的槽位编号 (0-15)，0=左上角，从左到右、从上到下
+    buff_grid_slot: Option<u8>,
 }
 
 impl Default for Slot {
@@ -120,6 +124,8 @@ impl Default for Slot {
             slot_cooldown: None,
             slot_threshold: None,
             slot_enabled: true,
+            buff_icon_color: None,
+            buff_grid_slot: None,
         }
     }
 }
@@ -131,6 +137,18 @@ impl Slot {
             return cooldown;
         }
         Some(100)
+    }
+
+    pub fn buff_icon_color(&self) -> Option<[u8; 3]> {
+        self.buff_icon_color
+    }
+
+    pub fn buff_grid_slot(&self) -> Option<u8> {
+        self.buff_grid_slot
+    }
+
+    pub fn get_slot_type(&self) -> SlotType {
+        self.slot_type
     }
 }
 

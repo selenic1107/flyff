@@ -126,3 +126,39 @@ function setInputChat(text) {
     input.value = text
     input.select()
 }
+
+// ===== Buff 检测可视化 Overlay =====
+function updateBuffOverlay(buffs) {
+    let container = document.getElementById('__buff_overlay__')
+    if (!container) {
+        container = document.createElement('div')
+        container.id = '__buff_overlay__'
+        container.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999;'
+        document.body.appendChild(container)
+    }
+    container.innerHTML = ''
+    if (!buffs || buffs.length === 0) return
+
+    for (const b of buffs) {
+        const col = b.grid_slot % 8
+        const row = Math.floor(b.grid_slot / 8)
+        const x = 307 + col * 24
+        const y = 75 + row * 24
+
+        // 矩形选中框
+        const rect = document.createElement('div')
+        rect.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:20px;height:20px;border:2px solid ${b.color || '#00ff66'};box-shadow:0 0 6px ${b.color || '#00ff66'};box-sizing:border-box;`
+        container.appendChild(rect)
+
+        // 按键标签（图标下方 48px）
+        const label = document.createElement('div')
+        label.style.cssText = `position:absolute;left:${x - 6}px;top:${y + 48}px;font:bold 11px monospace;color:#fff;background:rgba(0,0,0,0.75);padding:1px 5px;border-radius:3px;border:1px solid ${b.color || '#00ff66'};white-space:nowrap;`
+        label.textContent = b.key_label
+        container.appendChild(label)
+    }
+}
+
+function clearBuffOverlay() {
+    const c = document.getElementById('__buff_overlay__')
+    if (c) c.innerHTML = ''
+}

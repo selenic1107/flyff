@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import styled from 'styled-components'
 import { cooldownSlotTypes, farmingSlotsBlacklist, SlotModel, SlotType, slotTypes, supportSlotsBlacklist, thresholdSlotTypes, translateDesc } from '../models/BotConfig'
 import ConfigLabel from './config/ConfigLabel'
@@ -8,6 +9,8 @@ import Modal from './Modal'
 import ConfigTable from './config/ConfigTable'
 import BooleanSlider from './config/BooleanSlider'
 import TimeInput from './config/TimeInput'
+import ColorSelector from './config/ColorSelector'
+import ColorPickerModal from './ColorPickerModal'
 
 type Props = {
     className?: string,
@@ -23,6 +26,7 @@ type Props = {
 }
 
 const SlotModal = ({className, isShowing, hide, index, slot, onChange, barIndex, indexName, botMode}: Props) => {
+    const [showColorPicker, setShowColorPicker] = useState(false)
     const blackList = botMode == "farming"? farmingSlotsBlacklist : supportSlotsBlacklist
     const options = slotTypes.map((type)=>{
         if (!blackList.includes(type))
@@ -40,8 +44,7 @@ const SlotModal = ({className, isShowing, hide, index, slot, onChange, barIndex,
         } ) ;
 
     if (slot) {
-        return(
-
+        return(<>
             <Modal isShowing={isShowing} hide={hide} title={<h4>技能槽 F{barIndex + 1}-{indexName} - {slot.slot_type}</h4>} body={
                 <ConfigTable>
                     <ConfigTableRow
@@ -66,6 +69,22 @@ const SlotModal = ({className, isShowing, hide, index, slot, onChange, barIndex,
                         />
                     }
 
+                    {slot.slot_type === 'BuffSkill' &&
+                        <ConfigTableRow
+                            layout="v"
+                            label={<ConfigLabel name="Buff图标检测" helpText="点击“取色”从游戏画面点选 Buff 图标。仅当目标 Buff 栏对应格子出现该颜色时才跳过施放。" />}
+                            item={
+                                <div style={{display:'flex', gap:'0.5rem', alignItems:'center', width:'100%', flexWrap:'wrap'}}>
+                                    <ColorSelector value={slot.buff_icon_color || [0,0,0]} onChange={value => {slot.buff_icon_color = [...value];onChange(barIndex, index, slot)}} />
+                                    <button className="pick-btn" onClick={() => setShowColorPicker(true)}>取色</button>
+                                    {slot.buff_grid_slot !== undefined && (
+                                        <span style={{color:'#aaa', fontSize:'0.75rem'}}>格子 #{slot.buff_grid_slot}</span>
+                                    )}
+                                </div>
+                            }
+                        />
+                    }
+
                     <ConfigTableRow
                         layout="v"
                         label={<ConfigLabel name="启用" />}
@@ -73,7 +92,19 @@ const SlotModal = ({className, isShowing, hide, index, slot, onChange, barIndex,
                     />
                 </ConfigTable>
             }/>
-    )
+
+            <ColorPickerModal
+                isShowing={showColorPicker}
+                hide={() => setShowColorPicker(false)}
+                onConfirm={({ color, gridSlot }) => {
+                    if (slot) {
+                        slot.buff_icon_color = [...color]
+                        slot.buff_grid_slot = gridSlot
+                        onChange(barIndex, index, slot)
+                    }
+                }}
+            />
+        </>)
     }else {
         return(<></>)
     }
@@ -88,6 +119,20 @@ export default styled(SlotModal)`
     object-fit: contain;
     padding: .25rem;
     border-radius: .25rem;
+}
+
+& .pick-btn {
+    flex-shrink: 0;
+    padding: 0.3rem 0.75rem;
+    background: #4a90d9;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    white-space: nowrap;
+
+    &:hover { background: #357abd; }
 }
 `
 

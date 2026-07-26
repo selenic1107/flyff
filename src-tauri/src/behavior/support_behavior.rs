@@ -135,15 +135,18 @@ impl<'a> Behavior<'a> for SupportBehavior<'a> {
                 Some(self.self_buff_usage_last_time)
             );
 
-            self.send_buff(config, self_buff, true);
+            self.send_buff(config, self_buff, true, image);
         }
 
         let target_buff = self.get_slot_for(config, None, SlotType::BuffSkill, false, None);
 
         if self.self_buffing == false && image.client_stats.target_is_alive {
             //slog::debug!(self.logger, "Buffing target");
-            self.send_buff(config, target_buff, false);
+            self.send_buff(config, target_buff, false, image);
         }
+
+        // 更新 Buff 检测可视化 overlay
+        self.update_buff_overlay(config, image);
     }
 }
 
@@ -226,9 +229,24 @@ impl SupportBehavior<'_> {
         &mut self,
         config: &SupportConfig,
         buff: Option<(usize, usize)>,
-        is_self_buff: bool
+        is_self_buff: bool,
+        image: &ImageAnalyzer
     ) {
         if buff.is_some() {
+            let slot = buff.unwrap();
+
+            // 非自身 Buff 时，检测目标 Buff 区域指定网格槽位是否已存在该 Buff
+            if !is_self_buff {
+                let slot_data = config.slots(slot.0)[slot.1];
+                if let (Some(buff_color), Some(grid_slot)) = (slot_data.buff_icon_color(), slot_data.buff_grid_slot()) {
+                    if image.is_buff_active(buff_color, grid_slot, 10) {
+                        slog::trace!(self.logger, "目标已有该Buff，跳过";
+                            "栏位" => slot.0, "槽位" => slot.1, "网格" => grid_slot);
+                        return;
+                    }
+                }
+            }
+
             if is_self_buff {
                 if self.self_buffing == false {
                     self.self_buffing = true;
@@ -243,7 +261,6 @@ impl SupportBehavior<'_> {
                     self.buff_counter = 0;
                 }
             }
-            let slot = buff.unwrap();
             self.send_slot(slot, is_self_buff);
             self.buff_counter += 1;
             self.wait(Duration::from_millis(BUFF_CAST_TIME));
@@ -473,5 +490,56 @@ impl SupportBehavior<'_> {
         } else {
             //self.wait(Duration::from_millis(HEAL_SKILL_CAST_TIME));
         }
+    }
+
+    /// 生成按键标签，如 "F1-3"、"F2-Alt+5"
+    fn buff_key_label(bar_index: usize, slot_index: usize) -> String {
+        let fkey = bar_index + 1;
+        if slot_index >= 10 {
+            let key = (slot_index - 9) % 10;
+            format!("F{}-Alt+{}", fkey, key)
+        } else {
+            let key = (slot_index + 1) % 10;
+            format!("F{}-{}", fkey, key)
+        }
+    }
+
+    /// 检查所有已配置的 BuffSkill 槽位，返回当前在目标上检测到的 Buff 列表
+    fn get_detected_buffs(&self, config: &SupportConfig, image: &ImageAnalyzer) -> Vec<(u8, String, String)> {
+        let mut result = Vec::new();
+        for bar in 0..9 {
+            let slots = config.slots(bar);
+            for slot_idx in 0..20 {
+                let slot = &slots[slot_idx];
+                if slot.get_slot_type() != SlotType::BuffSkill {
+                    continue;
+                }
+                if let (Some(color), Some(grid_slot)) = (slot.buff_icon_color(), slot.buff_grid_slot()) {
+                    if image.is_buff_active(color, grid_slot, 10) {
+                        let color_hex = format!("#{:02x}{:02x}{:02x}", color[0], color[1], color[2]);
+                        let key_label = Self::buff_key_label(bar, slot_idx);
+                        result.push((grid_slot, color_hex, key_label));
+                    }
+                }
+            }
+        }
+        result
+    }
+
+    /// 更新游戏画面上的 Buff 检测可视化 overlay
+    fn update_buff_overlay(&self, config: &SupportConfig, image: &ImageAnalyzer) {
+        let detected = self.get_detected_buffs(config, image);
+        // 构造 JSON 数组传给 JS
+        let items: Vec<String> = detected
+            .iter()
+            .map(|(grid_slot, color, key_label)| {
+                format!(
+                    r#"{{"grid_slot":{},"color":"{}","key_label":"{}"}}"#,
+                    grid_slot, color, key_label
+                )
+            })
+            .collect();
+        let json = format!("[{}]", items.join(","));
+        drop(self.window.eval(format!("updateBuffOverlay({})", json).as_str()));
     }
 }

@@ -70,6 +70,8 @@ export type SlotModel = {
     slot_cooldown?: number,
     slot_threshold?: number,
     slot_enabled: boolean,
+    buff_icon_color?: number[],
+    buff_grid_slot?: number,
 }
 export type SlotBarHolder = {
     slots: SlotBarModel
