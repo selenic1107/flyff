@@ -1,0 +1,21 @@
+schema_version: 1
+module_path: ""
+title: Neuz FlyFF 启动器（Tauri + React 单体工程）
+scope:
+    - README.md
+    - CONTRIBUTING.md
+    - package.json
+    - tsconfig.json
+    - .editorconfig
+    - .gitignore
+    - CHANGELOG.md
+    - CONTRIBUTORS.md
+    - LICENSE
+    - README.de.md
+    - README.中文.md
+    - banner.png
+    - updater.json
+    - yarn.lock
+source_files: []
+depends_on: []
+related_to: []

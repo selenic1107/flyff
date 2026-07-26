@@ -1,0 +1,18 @@
+schema_version: 1
+module_path: frontend_app/shared_ui
+title: 共享 UI 组件库
+scope:
+    - src/components/Footer.tsx
+    - src/components/Modal.tsx
+    - src/components/ProfileDisplay.tsx
+    - src/components/Slot.tsx
+    - src/components/SlotBar.tsx
+    - src/components/SlotModal.tsx
+    - src/components/SocialButton.tsx
+    - src/components/Tab.tsx
+    - src/components/TabControl.tsx
+    - src/components/YesNoModal.tsx
+source_files: []
+depends_on: []
+related_to:
+    - path: frontend_app/app_shell

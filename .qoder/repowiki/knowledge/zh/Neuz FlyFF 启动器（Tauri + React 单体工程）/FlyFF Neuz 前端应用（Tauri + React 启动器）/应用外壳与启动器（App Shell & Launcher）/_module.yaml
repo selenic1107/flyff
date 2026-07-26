@@ -1,0 +1,13 @@
+schema_version: 1
+module_path: frontend_app/app_shell
+title: 应用外壳与启动器（App Shell & Launcher）
+scope:
+    - src/App.tsx
+    - src/Launcher.tsx
+    - src/MissionControl.tsx
+    - src/index.tsx
+source_files: []
+depends_on: []
+related_to:
+    - path: frontend_app/shared_ui
+    - path: tauri_backend

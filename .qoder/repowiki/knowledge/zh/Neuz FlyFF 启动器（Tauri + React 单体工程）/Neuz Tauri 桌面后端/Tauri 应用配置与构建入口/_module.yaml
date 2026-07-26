@@ -1,0 +1,11 @@
+schema_version: 1
+module_path: tauri_backend/tauri_config_and_assets
+title: Tauri 应用配置与构建入口
+scope:
+    - src-tauri/Cargo.toml
+    - src-tauri/tauri.conf.json
+    - src-tauri/build.rs
+source_files: []
+depends_on: []
+related_to:
+    - path: frontend_app/assets_and_public

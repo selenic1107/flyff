@@ -1,0 +1,110 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: zh-CN
+branch: Q0DeR-MaG1C-BrAnCh-Fo2-NoN-GiT-Or-No-C0MmIt
+nodes_managed: true
+exported_at: "2026-07-25T17:36:47Z"
+modules:
+    "":
+        dir_name: Neuz FlyFF 启动器（Tauri + React 单体工程）
+        title: Neuz FlyFF 启动器（Tauri + React 单体工程）
+        scope:
+            - README.md
+            - CONTRIBUTING.md
+            - package.json
+            - tsconfig.json
+            - .editorconfig
+            - .gitignore
+            - CHANGELOG.md
+            - CONTRIBUTORS.md
+            - LICENSE
+            - README.de.md
+            - README.中文.md
+            - banner.png
+            - updater.json
+            - yarn.lock
+        source_files: []
+        children:
+            - frontend_app
+            - tauri_backend
+        depends_on: []
+        related_to: []
+    frontend_app:
+        dir_name: FlyFF Neuz 前端应用（Tauri + React 启动器）
+        title: FlyFF Neuz 前端应用（Tauri + React 启动器）
+        scope:
+            - src/
+            - public/
+        source_files: []
+        children:
+            - frontend_app/app_shell
+            - frontend_app/assets_and_public
+            - frontend_app/shared_ui
+        depends_on: []
+        related_to: []
+    frontend_app/app_shell:
+        dir_name: 应用外壳与启动器（App Shell & Launcher）
+        title: 应用外壳与启动器（App Shell & Launcher）
+        scope:
+            - src/App.tsx
+            - src/Launcher.tsx
+            - src/MissionControl.tsx
+            - src/index.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: frontend_app/shared_ui
+            - path: tauri_backend
+    frontend_app/assets_and_public:
+        dir_name: 前端静态资源与 PWA 配置
+        title: 前端静态资源与 PWA 配置
+        scope:
+            - public/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: tauri_backend/tauri_config_and_assets
+    frontend_app/shared_ui:
+        dir_name: 共享 UI 组件库
+        title: 共享 UI 组件库
+        scope:
+            - src/components/Footer.tsx
+            - src/components/Modal.tsx
+            - src/components/ProfileDisplay.tsx
+            - src/components/Slot.tsx
+            - src/components/SlotBar.tsx
+            - src/components/SlotModal.tsx
+            - src/components/SocialButton.tsx
+            - src/components/Tab.tsx
+            - src/components/TabControl.tsx
+            - src/components/YesNoModal.tsx
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: frontend_app/app_shell
+    tauri_backend:
+        dir_name: Neuz Tauri 桌面后端
+        title: Neuz Tauri 桌面后端
+        scope:
+            - src-tauri/
+        source_files: []
+        children:
+            - tauri_backend/tauri_config_and_assets
+        depends_on: []
+        related_to:
+            - path: frontend_app/app_shell
+    tauri_backend/tauri_config_and_assets:
+        dir_name: Tauri 应用配置与构建入口
+        title: Tauri 应用配置与构建入口
+        scope:
+            - src-tauri/Cargo.toml
+            - src-tauri/tauri.conf.json
+            - src-tauri/build.rs
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: frontend_app/assets_and_public
