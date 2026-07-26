@@ -24,6 +24,10 @@ export class StopWatchValues {
         return `${this.hours}:${this.mins}:${this.secs}:${this.ms}`
     }
 
+    toStringShort = () => {
+        return `${this.hours}:${this.mins}:${this.secs}`
+    }
+
     validStringFormat = (value: string) => {
         let splitted = value.split(":")
         if(splitted.length == 4 && splitted[0].length == 2 && splitted[1].length == 2 && splitted[2].length == 2 && splitted[3].length == 3) {

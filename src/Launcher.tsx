@@ -222,37 +222,45 @@ const Launcher = ({ className }: Props) => {
 
                             <div className="action-grid">
                                 <div className="action-btn action-btn--green" onClick={newProfileModal.open}>
-                                    <span className="action-icon">➕</span>新建
+                                    <span className="action-icon">+</span>新建
                                 </div>
                                 <div className="action-btn action-btn--blue" onClick={()=> {profileId !== null && renameProfileModal.open()}}>
-                                    <span className="action-icon">✏️</span>重命名
+                                    <span className="action-icon">✎</span>重命名
                                 </div>
                                 <div className="action-btn action-btn--blue" onClick={()=> {profileId !== null && copyProfileModal.open()}}>
-                                    <span className="action-icon">📋</span>复制
+                                    <span className="action-icon">⧉</span>复制
                                 </div>
                                 <div className="action-btn action-btn--red" onClick={()=> {profileId !== null && delProfileModal.open()}}>
-                                    <span className="action-icon">🗑️</span>删除
+                                    <span className="action-icon">×</span>删除
                                 </div>
                                 <div className="action-btn action-btn--orange" onClick={()=> {profileId !== null && resetProfileModal.open()}}>
-                                    <span className="action-icon">🔄</span>重置
+                                    <span className="action-icon">↻</span>重置
                                 </div>
                                 <div className="action-btn action-btn--gray" onClick={refreshProfiles}>
-                                    <span className="action-icon">🔃</span>刷新
+                                    <span className="action-icon">↺</span>刷新
                                 </div>
                             </div>
 
                             <div className="profile-list">
-                                {idList.sort((a,b) => (a > b) ? 1 : ((b > a) ? -1 : 0)).slice( (currentPage -1) * 4,  (currentPage -1) * 4 + 4).map((pid, index) => {
-                                    const name = pid.startsWith("profile_") ? pid.replace("profile_","") : pid
-                                    const isSelected = name === profileId
-                                    return (
-                                        <div key={index} className={`profile-card ${isSelected ? 'profile-card--selected' : ''}`} onClick={() => setPID(name)}>
-                                            <span className="profile-index">{(currentPage - 1) * 4 + index + 1}</span>
-                                            <span className="profile-name">{name}</span>
-                                            {isSelected && <span className="profile-check">✓</span>}
-                                        </div>
-                                    )
-                                })}
+                                {(() => {
+                                    const items = idList.sort((a,b) => (a > b) ? 1 : ((b > a) ? -1 : 0)).slice( (currentPage -1) * 4,  (currentPage -1) * 4 + 4)
+                                    const padded = [...items]
+                                    while (padded.length < 4) padded.push('')
+                                    return padded.map((pid, index) => {
+                                        if (!pid) {
+                                            return <div key={`empty-${index}`} className="profile-card profile-card--empty" />
+                                        }
+                                        const name = pid.startsWith("profile_") ? pid.replace("profile_","") : pid
+                                        const isSelected = name === profileId
+                                        return (
+                                            <div key={index} className={`profile-card ${isSelected ? 'profile-card--selected' : ''}`} onClick={() => setPID(name)}>
+                                                <span className="profile-index">{(currentPage - 1) * 4 + index + 1}</span>
+                                                <span className="profile-name">{name}</span>
+                                                {isSelected && <span className="profile-check">✓</span>}
+                                            </div>
+                                        )
+                                    })
+                                })()}
                             </div>
 
                             <div className="pagination">
@@ -471,6 +479,11 @@ export default styled(Launcher)`
         background: hsla(210, 60%, 25%, .8) !important;
         border-color: hsla(200, 80%, 60%, .8) !important;
         box-shadow: 0 0 .5rem hsla(200, 80%, 60%, .3);
+    }
+
+    & .profile-card--empty {
+        opacity: 0.3;
+        pointer-events: none;
     }
 
     & .profile-index {

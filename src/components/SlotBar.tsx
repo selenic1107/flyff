@@ -55,16 +55,7 @@ const SlotBar = ({ className, config, botMode, onChange }: Props) => {
             <SlotModal botMode={botMode} isShowing={isShown} hide={toggle} index={currentSlotId} slot={slots[currentBarIndex].slots[currentSlotId]} onChange={handleSlotChange} barIndex={currentBarIndex} indexName={currentSlotId +""}/>
             <div className={className}>
                 <div className="slot-bars-container">
-                    <div className="row-labels">
-                        <span className="row-label">1 ~ 0</span>
-                        <span className="row-label row-label--alt">Alt+1 ~ Alt+0</span>
-                    </div>
                     <div className="slots-grid">
-                        <div className="slots-row">
-                            {row1.map((slot, index) => (
-                                <Slot key={index} type={slot.slot_type} index={index} toggleSlotModal={(event,targetSlot) => toogleSlot(index,event,targetSlot)} indexName={getKeyLabel(index, 0)} slot={currentSlots[index]} />
-                            ))}
-                        </div>
                         <div className="slots-row">
                             {row2.map((slot, i) => {
                                 const index = i + 10
@@ -72,6 +63,11 @@ const SlotBar = ({ className, config, botMode, onChange }: Props) => {
                                     <Slot key={index} type={slot.slot_type} index={index} toggleSlotModal={(event,targetSlot) => toogleSlot(index,event,targetSlot)} indexName={getKeyLabel(i, 1)} slot={currentSlots[index]} />
                                 )
                             })}
+                        </div>
+                        <div className="slots-row">
+                            {row1.map((slot, index) => (
+                                <Slot key={index} type={slot.slot_type} index={index} toggleSlotModal={(event,targetSlot) => toogleSlot(index,event,targetSlot)} indexName={getKeyLabel(index, 0)} slot={currentSlots[index]} />
+                            ))}
                         </div>
                     </div>
                     <div className="slotIndexChanger">
@@ -111,24 +107,6 @@ export default styled(SlotBar)`
         padding: 1.25rem 2.5rem 1rem 2.5rem;
         border-radius: 1rem;
         border: 1px solid hsl(48,58%,43%);
-    }
-
-    & .row-labels {
-        display: flex;
-        justify-content: space-between;
-        width: 100%;
-        margin-bottom: .25rem;
-        padding: 0 .25rem;
-    }
-
-    & .row-label {
-        font-size: 0.7rem;
-        color: hsl(48,75%,75%);
-        text-shadow: 0 0 4px black;
-    }
-
-    & .row-label--alt {
-        color: hsl(200,75%,75%);
     }
 
     & .slots-grid {

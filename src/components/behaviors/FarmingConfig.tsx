@@ -256,7 +256,7 @@ const FarmingConfig = ({ className, info, config, onChange, botStopWatch, botSta
                         <div>击杀数：{info?.enemy_kill_count}</div>
                     </div>
                     <div className="row">
-                        <div>挂机时长：{botStopWatch?.toString()}</div>
+                        <div>挂机时长：{botStopWatch?.toStringShort()}</div>
                     </div>
                     <div className="row">
                         <div>上次搜索时间：{searchMobStopWatch}</div>

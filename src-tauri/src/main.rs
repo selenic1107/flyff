@@ -8,13 +8,13 @@ mod movement;
 mod platform;
 mod utils;
 
-use std::{ fs, io, os::windows::process, path::{ Path, PathBuf }, sync::Arc, time::Duration };
+use std::{ fs, io, os::windows::process, path::{ Path, PathBuf }, sync::Arc, sync::atomic::{ AtomicBool, Ordering as AtomicOrdering }, sync::Mutex, time::Duration };
 
 use guard::guard;
 use ipc::FrontendInfo;
 use libscreenshot::WindowCaptureProvider;
 use parking_lot::RwLock;
-use slog::{ Drain, Level, Logger };
+use slog::{ Drain, Level, Logger, Record };
 use tauri::{ LogicalSize, Manager, Size, Window };
 
 use crate::{
@@ -26,6 +26,33 @@ use crate::{
     platform::{ eval_send_key, KeyMode },
     utils::Timer,
 };
+
+// Global flag for client window move tracking
+static CLIENT_MOVE_TRACKING_ENABLED: AtomicBool = AtomicBool::new(false);
+
+// Global log buffer for frontend display
+struct LogBuffer {
+    entries: Vec<String>,
+    max_size: usize,
+}
+
+impl LogBuffer {
+    fn new(max_size: usize) -> Self {
+        Self {
+            entries: Vec::new(),
+            max_size,
+        }
+    }
+
+    fn push(&mut self, entry: String) {
+        if self.entries.len() >= self.max_size {
+            self.entries.remove(0);
+        }
+        self.entries.push(entry);
+    }
+}
+
+static LOG_BUFFER: Mutex<Option<LogBuffer>> = Mutex::new(None);
 
 struct AppState {
     logger: Logger,
@@ -56,7 +83,35 @@ fn main() {
             .build()
             .filter_level(Level::Trace)
             .fuse();
-        slog_async::Async::new(drain).build().fuse()
+        
+        // Wrap with custom drain that also stores logs for frontend
+        struct FrontendDrain<D: Drain> {
+            inner: D,
+        }
+        
+        impl<D: Drain<Ok = (), Err = E>, E> Drain for FrontendDrain<D> {
+            type Ok = ();
+            type Err = E;
+            
+            fn log(&self, record: &Record, values: &slog::OwnedKVList) -> Result<Self::Ok, Self::Err> {
+                // Store in buffer (without timestamp)
+                let msg = format!("{}", record.msg());
+                if let Ok(mut buffer) = LOG_BUFFER.lock() {
+                    if let Some(buf) = buffer.as_mut() {
+                        buf.push(msg);
+                    }
+                }
+                self.inner.log(record, values)
+            }
+        }
+        
+        // Initialize log buffer
+        if let Ok(mut buffer) = LOG_BUFFER.lock() {
+            *buffer = Some(LogBuffer::new(100));
+        }
+        
+        let frontend_drain = FrontendDrain { inner: drain };
+        slog_async::Async::new(frontend_drain).chan_size(8192).build().fuse()
     };
     let drain = sentry_slog::SentryDrain::new(drain).fuse();
     let logger = Logger::root(drain.fuse(), slog::o!());
@@ -78,7 +133,15 @@ fn main() {
                 reset_profile,
                 focus_client,
                 toggle_main_size,
-                capture_game_window
+                capture_game_window,
+                show_buff_area,
+                hide_buff_area,
+                get_client_window_position,
+                set_main_window_position,
+                enable_client_move_tracking,
+                disable_client_move_tracking,
+                get_recent_logs,
+                toggle_buff_overlay
             ]
         )
         .run(context)
@@ -326,6 +389,22 @@ fn capture_game_window(app_handle: tauri::AppHandle) -> Result<String, String> {
     // Base64 编码
     let b64 = base64_encode(&png_bytes);
     Ok(format!("data:image/png;base64,{}", b64))
+}
+
+#[tauri::command]
+fn show_buff_area(app_handle: tauri::AppHandle, buff_area_x: Option<u32>, buff_area_y: Option<u32>) {
+    if let Some(window) = app_handle.get_window("client") {
+        let bx = buff_area_x.unwrap_or(306);
+        let by = buff_area_y.unwrap_or(74);
+        drop(window.eval(format!("showBuffArea({}, {})", bx, by).as_str()));
+    }
+}
+
+#[tauri::command]
+fn hide_buff_area(app_handle: tauri::AppHandle) {
+    if let Some(window) = app_handle.get_window("client") {
+        drop(window.eval("hideBuffArea()"));
+    }
 }
 
 fn base64_encode(data: &[u8]) -> String {
@@ -628,4 +707,95 @@ fn start_bot(profile_id: String, state: tauri::State<AppState>, app_handle: taur
             last_is_running = Some(config.is_running());
         }
     });
+}
+
+#[tauri::command]
+fn get_client_window_position(app_handle: tauri::AppHandle) -> Result<(i32, i32), String> {
+    let window = app_handle.get_window("client")
+        .ok_or("游戏窗口未找到")?;
+    let position = window.outer_position()
+        .map_err(|e| format!("获取窗口位置失败: {:?}", e))?;
+    Ok((position.x, position.y))
+}
+
+#[tauri::command]
+fn set_main_window_position(x: i32, y: i32, app_handle: tauri::AppHandle) -> Result<(), String> {
+    let window = app_handle.get_window("main")
+        .ok_or("主窗口未找到")?;
+    window.set_position(tauri::PhysicalPosition::new(x, y))
+        .map_err(|e| format!("设置窗口位置失败: {:?}", e))?;
+    Ok(())
+}
+
+#[tauri::command]
+fn enable_client_move_tracking(app_handle: tauri::AppHandle) -> Result<(), String> {
+    CLIENT_MOVE_TRACKING_ENABLED.store(true, AtomicOrdering::SeqCst);
+    
+    let client_window = app_handle.get_window("client")
+        .ok_or("游戏窗口未找到")?;
+    let main_window = app_handle.get_window("main")
+        .ok_or("主窗口未找到")?;
+    
+    // Get initial positions
+    let client_pos = client_window.outer_position()
+        .map_err(|e| format!("获取游戏窗口位置失败: {:?}", e))?;
+    let client_size = client_window.outer_size()
+        .map_err(|e| format!("获取游戏窗口大小失败: {:?}", e))?;
+    let main_size = main_window.outer_size()
+        .map_err(|e| format!("获取主窗口大小失败: {:?}", e))?;
+    
+    // Position main window to the right of client window
+    let new_x = client_pos.x + client_size.width as i32;
+    let new_y = client_pos.y;
+    
+    drop(main_window.set_position(tauri::PhysicalPosition::new(new_x, new_y)));
+    
+    // Start listening for client window move events
+    let app_handle_clone = app_handle.clone();
+    client_window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Moved(position) = event {
+            if CLIENT_MOVE_TRACKING_ENABLED.load(AtomicOrdering::SeqCst) {
+                if let Some(main_win) = app_handle_clone.get_window("main") {
+                    if let Some(client_win) = app_handle_clone.get_window("client") {
+                        if let Ok(client_size) = client_win.outer_size() {
+                            let new_x = position.x + client_size.width as i32;
+                            let new_y = position.y;
+                            drop(main_win.set_position(tauri::PhysicalPosition::new(new_x, new_y)));
+                        }
+                    }
+                }
+            }
+        }
+    });
+    
+    Ok(())
+}
+
+#[tauri::command]
+fn disable_client_move_tracking() -> Result<(), String> {
+    CLIENT_MOVE_TRACKING_ENABLED.store(false, AtomicOrdering::SeqCst);
+    Ok(())
+}
+
+#[tauri::command]
+fn get_recent_logs() -> Vec<String> {
+    if let Ok(buffer) = LOG_BUFFER.lock() {
+        if let Some(buf) = buffer.as_ref() {
+            return buf.entries.clone();
+        }
+    }
+    Vec::new()
+}
+
+#[tauri::command]
+fn toggle_buff_overlay(app_handle: tauri::AppHandle, show: bool, buff_area_x: Option<u32>, buff_area_y: Option<u32>) {
+    if let Some(window) = app_handle.get_window("client") {
+        if show {
+            let bx = buff_area_x.unwrap_or(306);
+            let by = buff_area_y.unwrap_or(74);
+            drop(window.eval(format!("showBuffArea({}, {})", bx, by).as_str()));
+        } else {
+            drop(window.eval("hideBuffArea()"));
+        }
+    }
 }

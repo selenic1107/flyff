@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import styled from 'styled-components'
-import { cooldownSlotTypes, farmingSlotsBlacklist, SlotModel, SlotType, slotTypes, supportSlotsBlacklist, thresholdSlotTypes, translateDesc } from '../models/BotConfig'
+import { cooldownSlotTypes, farmingSlotsBlacklist, SlotModel, SlotType, slotTypes, supportSlotsBlacklist, thresholdSlotTypes, translateDesc, BuffDetectionPoint } from '../models/BotConfig'
 import ConfigLabel from './config/ConfigLabel'
 import ConfigTableRow from './config/ConfigTableRow'
 import NumericInput from './config/NumericInput'
@@ -9,8 +9,7 @@ import Modal from './Modal'
 import ConfigTable from './config/ConfigTable'
 import BooleanSlider from './config/BooleanSlider'
 import TimeInput from './config/TimeInput'
-import ColorSelector from './config/ColorSelector'
-import ColorPickerModal from './ColorPickerModal'
+import StringList from './config/StringList'
 
 type Props = {
     className?: string,
@@ -25,8 +24,39 @@ type Props = {
 
 }
 
+/** 将检测点数组转为单行字符串 "@x,y,rrggbb|@x,y,rrggbb" */
+function pointsToString(points?: BuffDetectionPoint[]): string {
+    if (!points || points.length === 0) return ''
+    return points.map(p => {
+        const hex = p.color.map(c => c.toString(16).padStart(2, '0')).join('')
+        return `@${p.x},${p.y},${hex}`
+    }).join('|')
+}
+
+/** 解析字符串为检测点数组，格式：@x,y,rrggbb|@x,y,rrggbb */
+function stringToPoints(str: string): BuffDetectionPoint[] {
+    if (!str.trim()) return []
+    return str.split('|')
+        .map(s => s.trim())
+        .filter(s => s.startsWith('@'))
+        .map(s => {
+            const inner = s.slice(1) // 去掉 @
+            const parts = inner.split(',').map(p => p.trim())
+            if (parts.length < 3) return null
+            const x = parseInt(parts[0], 10)
+            const y = parseInt(parts[1], 10)
+            const hex = parts[2]
+            if (hex.length !== 6) return null
+            const r = parseInt(hex.slice(0, 2), 16)
+            const g = parseInt(hex.slice(2, 4), 16)
+            const b = parseInt(hex.slice(4, 6), 16)
+            if (isNaN(x) || isNaN(y) || isNaN(r) || isNaN(g) || isNaN(b)) return null
+            return { x, y, color: [r, g, b] as [number, number, number] }
+        })
+        .filter((p): p is BuffDetectionPoint => p !== null)
+}
+
 const SlotModal = ({className, isShowing, hide, index, slot, onChange, barIndex, indexName, botMode}: Props) => {
-    const [showColorPicker, setShowColorPicker] = useState(false)
     const blackList = botMode == "farming"? farmingSlotsBlacklist : supportSlotsBlacklist
     const options = slotTypes.map((type)=>{
         if (!blackList.includes(type))
@@ -44,7 +74,7 @@ const SlotModal = ({className, isShowing, hide, index, slot, onChange, barIndex,
         } ) ;
 
     if (slot) {
-        return(<>
+        return(
             <Modal isShowing={isShowing} hide={hide} title={<h4>技能槽 F{barIndex + 1}-{indexName} - {slot.slot_type}</h4>} body={
                 <ConfigTable>
                     <ConfigTableRow
@@ -72,15 +102,16 @@ const SlotModal = ({className, isShowing, hide, index, slot, onChange, barIndex,
                     {slot.slot_type === 'BuffSkill' &&
                         <ConfigTableRow
                             layout="v"
-                            label={<ConfigLabel name="Buff图标检测" helpText="点击“取色”从游戏画面点选 Buff 图标。仅当目标 Buff 栏对应格子出现该颜色时才跳过施放。" />}
+                            label={<ConfigLabel name="Buff检测点" helpText="格式：@x,y,rrggbb|@x,y,rrggbb。偏移相对图标格子左上角(0-19)，定义单个图标内的特征点。系统自动遍历全部16个格子位置扫描，任一位置匹配则跳过施放。" />}
                             item={
-                                <div style={{display:'flex', gap:'0.5rem', alignItems:'center', width:'100%', flexWrap:'wrap'}}>
-                                    <ColorSelector value={slot.buff_icon_color || [0,0,0]} onChange={value => {slot.buff_icon_color = [...value];onChange(barIndex, index, slot)}} />
-                                    <button className="pick-btn" onClick={() => setShowColorPicker(true)}>取色</button>
-                                    {slot.buff_grid_slot !== undefined && (
-                                        <span style={{color:'#aaa', fontSize:'0.75rem'}}>格子 #{slot.buff_grid_slot}</span>
-                                    )}
-                                </div>
+                                <StringList
+                                    messages={slot.buff_detection_points && slot.buff_detection_points.length > 0 ? [pointsToString(slot.buff_detection_points)] : []}
+                                    onChange={lines => {
+                                        const str = lines.join('|')
+                                        slot.buff_detection_points = stringToPoints(str)
+                                        onChange(barIndex, index, slot)
+                                    }}
+                                />
                             }
                         />
                     }
@@ -92,19 +123,7 @@ const SlotModal = ({className, isShowing, hide, index, slot, onChange, barIndex,
                     />
                 </ConfigTable>
             }/>
-
-            <ColorPickerModal
-                isShowing={showColorPicker}
-                hide={() => setShowColorPicker(false)}
-                onConfirm={({ color, gridSlot }) => {
-                    if (slot) {
-                        slot.buff_icon_color = [...color]
-                        slot.buff_grid_slot = gridSlot
-                        onChange(barIndex, index, slot)
-                    }
-                }}
-            />
-        </>)
+        )
     }else {
         return(<></>)
     }
@@ -120,20 +139,4 @@ export default styled(SlotModal)`
     padding: .25rem;
     border-radius: .25rem;
 }
-
-& .pick-btn {
-    flex-shrink: 0;
-    padding: 0.3rem 0.75rem;
-    background: #4a90d9;
-    color: white;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 0.8rem;
-    white-space: nowrap;
-
-    &:hover { background: #357abd; }
-}
 `
-
-

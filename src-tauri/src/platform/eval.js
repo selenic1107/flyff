@@ -140,19 +140,20 @@ function updateBuffOverlay(buffs) {
     if (!buffs || buffs.length === 0) return
 
     for (const b of buffs) {
-        const col = b.grid_slot % 8
-        const row = Math.floor(b.grid_slot / 8)
-        const x = 307 + col * 24
-        const y = 75 + row * 24
+        const cx = b.icon_cx
+        const cy = b.icon_cy
+        if (cx == null || cy == null) continue
+        const firstColor = (b.points && b.points.length > 0 && b.points[0].color) || '#00ff66'
 
-        // 矩形选中框
+        // 以图标为中心画 22x22 矩形（图标 20x20，矩形居中超出 1px）
         const rect = document.createElement('div')
-        rect.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:20px;height:20px;border:2px solid ${b.color || '#00ff66'};box-shadow:0 0 6px ${b.color || '#00ff66'};box-sizing:border-box;`
+        rect.style.cssText = `position:absolute;left:${cx - 11}px;top:${cy - 11}px;width:22px;height:22px;border:1px solid ${firstColor};box-sizing:border-box;`
         container.appendChild(rect)
 
-        // 按键标签（图标下方 48px）
+        // 按键标签：图标下边缘 + 48px
+        const labelTop = cy + 10 + 48
         const label = document.createElement('div')
-        label.style.cssText = `position:absolute;left:${x - 6}px;top:${y + 48}px;font:bold 11px monospace;color:#fff;background:rgba(0,0,0,0.75);padding:1px 5px;border-radius:3px;border:1px solid ${b.color || '#00ff66'};white-space:nowrap;`
+        label.style.cssText = `position:absolute;left:${cx - 16}px;top:${labelTop}px;font:bold 11px monospace;color:#fff;background:rgba(0,0,0,0.75);padding:1px 4px;border-radius:2px;white-space:nowrap;`
         label.textContent = b.key_label
         container.appendChild(label)
     }
@@ -160,5 +161,64 @@ function updateBuffOverlay(buffs) {
 
 function clearBuffOverlay() {
     const c = document.getElementById('__buff_overlay__')
+    if (c) c.innerHTML = ''
+}
+
+// ===== Buff 区域边界可视化 =====
+function showBuffArea(baseX, baseY) {
+    baseX = baseX || 306;
+    baseY = baseY || 74;
+    let container = document.getElementById('__buff_area_debug__')
+    if (!container) {
+        container = document.createElement('div')
+        container.id = '__buff_area_debug__'
+        container.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9998;'
+        document.body.appendChild(container)
+    }
+    container.innerHTML = ''
+
+    // Buff 区域矩形框
+    const rect = document.createElement('div')
+    rect.style.cssText = `position:absolute;left:${baseX}px;top:${baseY}px;width:188px;height:44px;border:1px dashed #ff0;box-sizing:border-box;`
+    container.appendChild(rect)
+
+    // 起点标记
+    const startMarker = document.createElement('div')
+    startMarker.style.cssText = `position:absolute;left:${baseX}px;top:${baseY}px;width:1px;height:1px;background:#f00;`
+    container.appendChild(startMarker)
+
+    // 起点坐标标签
+    const startLabel = document.createElement('div')
+    startLabel.style.cssText = `position:absolute;left:${baseX + 8}px;top:${baseY - 10}px;font:bold 10px monospace;color:#fff;background:rgba(255,0,0,0.8);padding:1px 4px;border-radius:2px;white-space:nowrap;`
+    startLabel.textContent = `(${baseX},${baseY})`
+    container.appendChild(startLabel)
+
+    // 网格线（2行×8列）
+    for (let c = 1; c < 8; c++) {
+        const line = document.createElement('div')
+        const x = baseX + c * 24
+        line.style.cssText = `position:absolute;left:${x}px;top:${baseY}px;width:1px;height:44px;background:rgba(255,255,0,0.3);`
+        container.appendChild(line)
+    }
+    // 中间横线
+    const hLine = document.createElement('div')
+    hLine.style.cssText = `position:absolute;left:${baseX}px;top:${baseY + 24}px;width:188px;height:1px;background:rgba(255,255,0,0.3);`
+    container.appendChild(hLine)
+
+    // 格子编号
+    for (let i = 0; i < 16; i++) {
+        const col = i % 8
+        const row = Math.floor(i / 8)
+        const x = baseX + col * 24 + 2
+        const y = baseY + row * 24 + 10
+        const num = document.createElement('div')
+        num.style.cssText = `position:absolute;left:${x}px;top:${y}px;font:8px monospace;color:rgba(255,255,255,0.5);`
+        num.textContent = i
+        container.appendChild(num)
+    }
+}
+
+function hideBuffArea() {
+    const c = document.getElementById('__buff_area_debug__')
     if (c) c.innerHTML = ''
 }

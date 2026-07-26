@@ -51,7 +51,8 @@ export default styled(YesNoModal)`
         display: flex;
         gap: 32px;
         margin-left: 50%;
-        transform: translateX(-50%)
+        transform: translateX(-50%);
+        margin-top: 1rem;
     }
 `
 

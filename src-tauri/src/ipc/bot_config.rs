@@ -39,7 +39,7 @@ impl fmt::Display for SlotType {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SlotBar {
     slots: Option<[Slot; 20]>,
 }
@@ -47,14 +47,14 @@ pub struct SlotBar {
 impl Default for SlotBar {
     fn default() -> Self {
         Self {
-            slots: Some([Slot::default(); 20]),
+            slots: Some(std::array::from_fn(|_| Slot::default())),
         }
     }
 }
 
 impl SlotBar {
     pub fn slots(&self) -> Vec<Slot> {
-        self.slots.unwrap().into_iter().collect::<Vec<_>>()
+        self.slots.as_ref().unwrap().iter().cloned().collect::<Vec<_>>()
     }
     /// Get the first matching slot index
     pub fn get_slot_index(&self, slot_type: SlotType) -> Option<usize> {
@@ -105,16 +105,37 @@ impl SlotBar {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BuffDetectionPoint {
+    /// 相对于图标格子左上角的 X 偏移 (0-19)
+    pub x: u16,
+    /// 相对于图标格子左上角的 Y 偏移 (0-19)
+    pub y: u16,
+    /// 期望颜色 [R, G, B]
+    pub color: [u8; 3],
+}
+
+impl BuffDetectionPoint {
+    /// 计算在指定格子位置的实际检测绝对坐标
+    /// base_x, base_y: Buff 区域起点坐标，每格 24x24 (20px 图标 + 4px 间隔)
+    /// grid_slot: 0-15，0=左上角，从左到右、从上到下
+    pub fn absolute_position_at(&self, grid_slot: u8, base_x: u32, base_y: u32) -> (u32, u32) {
+        let col = (grid_slot % 8) as u32;
+        let row = (grid_slot / 8) as u32;
+        let abs_x = base_x + col * 24 + self.x as u32;
+        let abs_y = base_y + row * 24 + self.y as u32;
+        (abs_x, abs_y)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Slot {
     slot_type: SlotType,
     slot_cooldown: Option<u32>,
     slot_threshold: Option<u32>,
     slot_enabled: bool,
-    /// Buff 图标特征颜色 [R, G, B]，用于检测目标是否已有该 Buff
-    buff_icon_color: Option<[u8; 3]>,
-    /// Buff 图标在目标 Buff 栏网格中的槽位编号 (0-15)，0=左上角，从左到右、从上到下
-    buff_grid_slot: Option<u8>,
+    /// Buff 检测点列表，每个点包含相对偏移和期望颜色（定义单个图标内的特征点）
+    buff_detection_points: Option<Vec<BuffDetectionPoint>>,
 }
 
 impl Default for Slot {
@@ -124,8 +145,7 @@ impl Default for Slot {
             slot_cooldown: None,
             slot_threshold: None,
             slot_enabled: true,
-            buff_icon_color: None,
-            buff_grid_slot: None,
+            buff_detection_points: None,
         }
     }
 }
@@ -139,16 +159,16 @@ impl Slot {
         Some(100)
     }
 
-    pub fn buff_icon_color(&self) -> Option<[u8; 3]> {
-        self.buff_icon_color
-    }
-
-    pub fn buff_grid_slot(&self) -> Option<u8> {
-        self.buff_grid_slot
+    pub fn buff_detection_points(&self) -> Option<&Vec<BuffDetectionPoint>> {
+        self.buff_detection_points.as_ref()
     }
 
     pub fn get_slot_type(&self) -> SlotType {
         self.slot_type
+    }
+
+    pub fn slot_enabled(&self) -> bool {
+        self.slot_enabled
     }
 }
 
@@ -282,8 +302,9 @@ impl FarmingConfig {
 
     pub fn slot_bars(&self) -> Vec<SlotBar> {
         self.slot_bars
-            .map(|slots| slots.into_iter().collect::<Vec<_>>())
-            .unwrap_or_else(|| [SlotBar::default(); 9].into_iter().collect::<Vec<_>>())
+            .as_ref()
+            .map(|slots| slots.iter().cloned().collect::<Vec<_>>())
+            .unwrap_or_else(|| { let arr: [SlotBar; 9] = std::array::from_fn(|_| SlotBar::default()); arr.into_iter().collect::<Vec<_>>() })
     }
 
     pub fn slots(&self, slot_bar_index: usize) -> Vec<Slot> {
@@ -368,6 +389,18 @@ pub struct SupportConfig {
     afk_timeout: Option<u64>,
     interval_between_buffs: Option<u64>,
     max_main_distance: Option<u32>,
+    /// Buff 检测区域起点 X 坐标（默认 306）
+    buff_area_x: Option<u32>,
+    /// Buff 检测区域起点 Y 坐标（默认 74）
+    buff_area_y: Option<u32>,
+    /// 每轮 Buff 检测间隔（毫秒，默认 30000 = 30秒）
+    buff_check_interval: Option<u64>,
+    /// Buff 图标色差容差（默认 20）
+    buff_tolerance: Option<u8>,
+    /// 是否显示 Buff 区域 Overlay（默认 false）
+    show_buff_overlay: Option<bool>,
+    /// 调试模式（默认 false）
+    debug_mode: Option<bool>,
 }
 
 impl SupportConfig {
@@ -385,6 +418,30 @@ impl SupportConfig {
         self.is_in_party.unwrap_or(false)
     }
 
+    pub fn buff_area_x(&self) -> u32 {
+        self.buff_area_x.unwrap_or(306)
+    }
+
+    pub fn buff_area_y(&self) -> u32 {
+        self.buff_area_y.unwrap_or(74)
+    }
+
+    pub fn buff_check_interval(&self) -> u128 {
+        self.buff_check_interval.unwrap_or(30000).into()
+    }
+
+    pub fn buff_tolerance(&self) -> u8 {
+        self.buff_tolerance.unwrap_or(20)
+    }
+
+    pub fn show_buff_overlay(&self) -> bool {
+        self.show_buff_overlay.unwrap_or(false)
+    }
+
+    pub fn debug_mode(&self) -> bool {
+        self.debug_mode.unwrap_or(false)
+    }
+
     pub fn afk_timeout(&self) -> u128 {
         self.afk_timeout.unwrap_or(3000).into()
     }
@@ -395,8 +452,9 @@ impl SupportConfig {
 
     pub fn slot_bars(&self) -> Vec<SlotBar> {
         self.slot_bars
-            .map(|slots| slots.into_iter().collect::<Vec<_>>())
-            .unwrap_or_else(|| [SlotBar::default(); 9].into_iter().collect::<Vec<_>>())
+            .as_ref()
+            .map(|slots| slots.iter().cloned().collect::<Vec<_>>())
+            .unwrap_or_else(|| { let arr: [SlotBar; 9] = std::array::from_fn(|_| SlotBar::default()); arr.into_iter().collect::<Vec<_>>() })
     }
 
     pub fn slots(&self, slot_bar_index: usize) -> Vec<Slot> {

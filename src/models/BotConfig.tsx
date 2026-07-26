@@ -7,6 +7,39 @@ import IconAOEAttackSkill from '../assets/aoe_attack_skill.png'
 import IconRezSkill from '../assets/rez_spell.png'
 import IconPartySkill from '../assets/party_skill_icon.png'
 
+// Buff 技能图标（按快捷键名称映射）
+import BuffIcon7 from '../assets/buff/7.png'
+import BuffIcon8 from '../assets/buff/8.png'
+import BuffIconAlt0 from '../assets/buff/alt+0.png'
+import BuffIconAlt1 from '../assets/buff/alt+1.png'
+import BuffIconAlt2 from '../assets/buff/alt+2.png'
+import BuffIconAlt3 from '../assets/buff/alt+3.png'
+import BuffIconAlt4 from '../assets/buff/alt+4.png'
+import BuffIconAlt5 from '../assets/buff/alt+5.png'
+import BuffIconAlt6 from '../assets/buff/alt+6.png'
+import BuffIconAlt7 from '../assets/buff/alt+7.png'
+import BuffIconAlt8 from '../assets/buff/alt+8.png'
+import BuffIconAlt9 from '../assets/buff/alt+9.png'
+
+/** 根据快捷键名称获取对应的 Buff 图标 */
+export const getBuffIconByKey = (keyName: string): string | null => {
+    const iconMap: Record<string, string> = {
+        '7': BuffIcon7,
+        '8': BuffIcon8,
+        'Alt+0': BuffIconAlt0,
+        'Alt+1': BuffIconAlt1,
+        'Alt+2': BuffIconAlt2,
+        'Alt+3': BuffIconAlt3,
+        'Alt+4': BuffIconAlt4,
+        'Alt+5': BuffIconAlt5,
+        'Alt+6': BuffIconAlt6,
+        'Alt+7': BuffIconAlt7,
+        'Alt+8': BuffIconAlt8,
+        'Alt+9': BuffIconAlt9,
+    }
+    return iconMap[keyName] ?? null
+}
+
 export type FixedArray<TItem, TLength extends number> = [TItem, ...TItem[]] & { length: TLength }
 export const slotTypes = ["Unused", "Food", "Pill", "HealSkill","AOEHealSkill", "MpRestorer",
                                                     "FpRestorer", "PickupPet", "PickupMotion", "AttackSkill",
@@ -65,13 +98,18 @@ export const translateDesc = (type: SlotType, defaultUnused: string = '') => {
         case 'PartySkill': return ['队伍技能', '队伍技能']
     }
 }
+export type BuffDetectionPoint = {
+    x: number,
+    y: number,
+    color: [number, number, number],
+}
+
 export type SlotModel = {
     slot_type: SlotType,
     slot_cooldown?: number,
     slot_threshold?: number,
     slot_enabled: boolean,
-    buff_icon_color?: number[],
-    buff_grid_slot?: number,
+    buff_detection_points?: BuffDetectionPoint[],
 }
 export type SlotBarHolder = {
     slots: SlotBarModel
@@ -128,6 +166,16 @@ export type SupportConfigModel = Partial<{
     afk_timeout: number,
     afk_ready_to_disconnect: boolean,
     max_main_distance: number,
+    buff_area_x: number,
+    buff_area_y: number,
+    /// 每轮 Buff 检测间隔（毫秒，默认 30000）
+    buff_check_interval: number,
+    /// Buff 图标色差容差（默认 20）
+    buff_tolerance: number,
+    /// 是否显示 Buff 区域 Overlay
+    show_buff_overlay: boolean,
+    /// 调试模式
+    debug_mode: boolean,
 }>
 
 export type ShoutConfigModel = Partial<{

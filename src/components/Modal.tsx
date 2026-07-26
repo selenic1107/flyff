@@ -92,7 +92,6 @@ position: absolute;
 
 & .modal {
     z-index: 100;
-    background: #fff;
     position: relative;
     margin: auto;
     border-radius: 5px;
@@ -100,9 +99,11 @@ position: absolute;
     height:auto;
     width: 80%;
     padding: 1rem;
-    background: hsla(0,0%,0%,.75);
+    background: hsla(0, 0%, 18%, .92);
     backdrop-filter: blur(.9rem);
     color: white;
+    border: 1px solid hsla(0, 0%, 45%, .5);
+    box-shadow: 0 .2rem 1.5rem hsla(0, 0%, 5%, .6);
 }
 
 & .modal-header {

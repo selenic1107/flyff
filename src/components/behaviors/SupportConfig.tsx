@@ -16,6 +16,7 @@ import styled from "styled-components"
 import { DefaultValuesChecker } from "../utils/DefaultValuesChecker"
 import NumericInput from "../config/NumericInput"
 import TimeInput from "../config/TimeInput"
+import { invoke } from "@tauri-apps/api"
 
 type Props = {
     className?: string,
@@ -24,8 +25,6 @@ type Props = {
     onChange: (config: SupportConfigModel) => void,
     botStopWatch: StopWatchValues | null,
     botState: string,
-
-
 }
 
 const SupportConfig = ({ className, info, config, onChange, botStopWatch, botState }: Props) => {
@@ -38,9 +37,23 @@ const SupportConfig = ({ className, info, config, onChange, botStopWatch, botSta
         'obstacle_avoidance_cooldown': 2000,
         'interval_between_buffs': 2000,
         'max_main_distance': 100,
+        'buff_check_interval': 30000,
+        'show_buff_overlay': false,
+        'debug_mode': false,
     }
 
     DefaultValuesChecker(config, defaultValues, onChange)
+
+    // Handle buff overlay toggle
+    const handleBuffOverlayToggle = (value: boolean) => {
+        const newConfig = { ...config, show_buff_overlay: value }
+        onChange(newConfig)
+        invoke('toggle_buff_overlay', {
+            show: value,
+            buff_area_x: config.buff_area_x ?? 306,
+            buff_area_y: config.buff_area_y ?? 74
+        }).catch(() => {})
+    }
 
     return (
         <div className={className}>
@@ -70,17 +83,36 @@ const SupportConfig = ({ className, info, config, onChange, botStopWatch, botSta
                         item={<TimeInput value={config.interval_between_buffs} onChange={value => onChange({ ...config, interval_between_buffs: value })} />}
                     />
                     <ConfigTableRow
+                        label={<ConfigLabel name="调试模式" helpText="开启后显示高级调试选项" />}
+                        item={<BooleanSlider value={config.debug_mode ?? false} onChange={value => onChange({ ...config, debug_mode: value })} />}
+                    />
+                    {config.debug_mode && <ConfigTableRow
+                        label={<ConfigLabel name="Buff检测间隔" helpText="每轮Buff检测的时间间隔" />}
+                        item={<TimeInput value={config.buff_check_interval} onChange={value => onChange({ ...config, buff_check_interval: value })} />}
+                    />}
+                    {config.debug_mode && <ConfigTableRow
+                        label={<ConfigLabel name="Buff色差容差" helpText="Buff图标颜色检测的容差值（0-255）" />}
+                        item={<NumericInput value={config.buff_tolerance ?? 20} onChange={value => onChange({ ...config, buff_tolerance: value })} />}
+                    />}
+                    {config.debug_mode && <ConfigTableRow
+                        label={<ConfigLabel name="Buff区域X" helpText="Buff检测区域起点X坐标" />}
+                        item={<NumericInput value={config.buff_area_x ?? 306} onChange={value => onChange?.({ ...config, buff_area_x: value })} />}
+                    />}
+                    {config.debug_mode && <ConfigTableRow
+                        label={<ConfigLabel name="Buff区域Y" helpText="Buff检测区域起点Y坐标" />}
+                        item={<NumericInput value={config.buff_area_y ?? 74} onChange={value => onChange?.({ ...config, buff_area_y: value })} />}
+                    />}
+                    <ConfigTableRow
+                        label={<ConfigLabel name="显示Buff区域" helpText="在游戏窗口显示Buff检测区域" />}
+                        item={<BooleanSlider value={config.show_buff_overlay ?? false} onChange={handleBuffOverlayToggle} />}
+                    />
+                    <ConfigTableRow
                         label={<ConfigLabel name="最大跟随距离" helpText="与主角色的最大距离" />}
                         item={<NumericInput value={config.max_main_distance} onChange={value => onChange?.({ ...config, max_main_distance: value })} />}
                     />
                     <ConfigTableRow
-                        layout="v"
-                        label={<ConfigLabel name="是否在队伍中？" helpText="启用后将给自己和队长加Buff" />}
-                        item={<BooleanSlider value={config.is_in_party ?? false} onChange={value => onChange?.({ ...config, is_in_party: value })} />}
-                    />
-                    <ConfigTableRow
                         label={<ConfigLabel name="重置所有技能槽" helpText="" />}
-                        item={<button onClick={() => resetSlotYesNo.open()}>⚙️</button>}
+                        item={<button onClick={() => resetSlotYesNo.open()}>️</button>}
                     />
                 </ConfigTable>
             } />
@@ -118,12 +150,15 @@ const SupportConfig = ({ className, info, config, onChange, botStopWatch, botSta
                         <div>状态：{botState}</div>
                     </div>
                     <div className="row">
-                        <div>挂机时长：{botStopWatch?.toString()}</div>
+                        <div>挂机时长：{botStopWatch?.toStringShort()}</div>
                     </div>
-                    <div className="row">
+                    <div className="row info-buttons">
+                        <div className="party-toggle" onClick={() => onChange({ ...config, is_in_party: !config.is_in_party })}>
+                            <span>队伍</span>
+                            <BooleanSlider value={config.is_in_party ?? false} onChange={() => {}} />
+                        </div>
                         <button className="btn sm" onClick={debugModal.open}>设置 ⚙️</button>
                     </div>
-
                 </div>
             )}
         </div>
@@ -131,4 +166,26 @@ const SupportConfig = ({ className, info, config, onChange, botStopWatch, botSta
 }
 
 export default styled(SupportConfig)`
+    & .info {
+        & .info-buttons {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        & .party-toggle {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+            user-select: none;
+            font-size: 0.85rem;
+            color: #e2e8f0;
+
+            &:hover {
+                color: #fff;
+            }
+        }
+    }
 `

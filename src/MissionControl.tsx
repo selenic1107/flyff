@@ -31,6 +31,7 @@ const MissionControl = ({ className, lastVersion, currentVersion }: Props) => {
     //const [imageData, setImageData] = useState({ data: '', width: 0, height: 0 })
     const [info, setInfo] = useState<FrontendInfoModel | null>(null);
     const [config, setConfig] = useState<BotConfigModel | null>(null);
+    const [logs, setLogs] = useState<string[]>([]);
 
     useEffect(() => {
         listen<string>('bot_visualizer_update', event => {
@@ -50,6 +51,14 @@ const MissionControl = ({ className, lastVersion, currentVersion }: Props) => {
             const payload = event.payload as BotConfigModel
             setConfig(payload)
         })
+    }, [])
+
+    // Fetch logs periodically
+    useEffect(() => {
+        const interval = setInterval(() => {
+            invoke<string[]>('get_recent_logs').then(setLogs).catch(() => {})
+        }, 1000)
+        return () => clearInterval(interval)
     }, [])
 
     const setRunningToggle = () => {
@@ -79,7 +88,19 @@ const MissionControl = ({ className, lastVersion, currentVersion }: Props) => {
     const [lightMode, setLightMode] = useState(false)
     const minSizeFarm = [250, 200]
     const minSize = [250, 160]
-    const toogleLightMode = () => invoke("toggle_main_size", {size: config?.mode === "Farming"? minSizeFarm : minSize}).then((value) => setLightMode(value as boolean))
+    const toogleLightMode = () => {
+        const willBeLight = !lightMode
+        invoke("toggle_main_size", {size: config?.mode === "Farming"? minSizeFarm : minSize}).then((value) => {
+            setLightMode(value as boolean)
+            if (value) {
+                // Entering light mode - enable tracking
+                invoke("enable_client_move_tracking").catch(err => console.error("Failed to enable tracking:", err))
+            } else {
+                // Exiting light mode - disable tracking
+                invoke("disable_client_move_tracking").catch(err => console.error("Failed to disable tracking:", err))
+            }
+        })
+    }
 
     const farmingState = config?.is_running? info?.is_running? !info?.is_alive? "死亡" : info.is_attacking? "战斗中" : "搜索中" : "就绪" : "空闲"
     const farmStopWatch = useStopWatch(farmingState === "搜索中" || farmingState === "战斗中")
@@ -111,6 +132,14 @@ const MissionControl = ({ className, lastVersion, currentVersion }: Props) => {
                         {!isNil(config?.mode) && <div className="btn sm" onClick={() => {invoke("focus_client")}}>聚焦</div>}
                     </div>
                     {!isNil(config?.mode) && <div className="btn" onClick={setRunningToggle}>{config?.is_running ? '停止' : '开始'}</div>}
+                </div>
+                <div className="log-container">
+                    <div className="log-title">日志</div>
+                    <div className="log-content">
+                        {logs.map((log, i) => (
+                            <div key={i} className="log-entry">{log}</div>
+                        ))}
+                    </div>
                 </div>
                 <Footer currentVersion={currentVersion} lastVersion={lastVersion} />
             </div>}
@@ -313,6 +342,46 @@ export default styled(MissionControl)`
         flex-direction: row;
         & .btn {
             width: 50%;
+        }
+    }
+
+    & .log-container {
+        width: 500px;
+        max-width: 90vw;
+        margin: 0.5rem auto;
+        background: hsla(0, 0%, 10%, .8);
+        border: 1px solid hsla(0, 0%, 30%, .5);
+        border-radius: 0.25rem;
+        overflow: hidden;
+    }
+
+    & .log-title {
+        padding: 0.25rem 0.5rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: hsla(0, 0%, 70%, 1);
+        background: hsla(0, 0%, 15%, .9);
+        border-bottom: 1px solid hsla(0, 0%, 30%, .5);
+    }
+
+    & .log-content {
+        height: 75px;
+        overflow-y: auto;
+        padding: 0.25rem 0.5rem;
+        font-family: 'Consolas', 'Monaco', monospace;
+        font-size: 0.7rem;
+        color: hsla(0, 0%, 80%, 1);
+    }
+
+    & .log-entry {
+        padding: 0.1rem 0;
+        border-bottom: 1px solid hsla(0, 0%, 20%, .3);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+
+        &:last-child {
+            border-bottom: none;
         }
     }
 `

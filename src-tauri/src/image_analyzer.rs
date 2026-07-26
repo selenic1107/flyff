@@ -416,32 +416,69 @@ impl ImageAnalyzer {
         }
     }
 
-    /// 检测目标 Buff 区域指定网格槽位是否已存在指定颜色的 Buff 图标
-    /// Buff 区域坐标: (307, 75) -> (495, 119)，2行×8列，每格 20x20，间隔 4px
-    /// grid_slot: 0-15，从左到右、从上到下
-    pub fn is_buff_active(&self, buff_color: [u8; 3], grid_slot: u8, tolerance: u8) -> bool {
-        // 计算该网格槽位的像素区域
-        let col = (grid_slot % 8) as u32;
-        let row = (grid_slot / 8) as u32;
-        let cell_size = 24u32; // 20px icon + 4px gap
-        let min_x = 307 + col * cell_size;
-        let min_y = 75 + row * cell_size;
-        let max_x = min_x + 20; // 只检测图标本身 20x20
-        let max_y = min_y + 20;
-
-        let recv = self.pixel_detection(
-            vec![Color::new(buff_color[0], buff_color[1], buff_color[2])],
-            min_x, min_y, max_x, max_y,
-            Some(tolerance),
-        );
-        let mut match_count = 0u32;
-        while let Ok(_point) = recv.recv() {
-            match_count += 1;
-            // 20x20 图标内匹配超过 30 像素即认为 Buff 存在
-            if match_count >= 30 {
-                return true;
+    /// 获取指定坐标的像素颜色 (R, G, B)
+    pub fn get_pixel_color(&self, x: u32, y: u32, logger: &Logger) -> Option<[u8; 3]> {
+        let image = self.image.as_ref()?;
+        let width = image.width();
+        let height = image.height();
+        if x >= width || y >= height {
+            slog::debug!(logger, "get_pixel_color: 坐标越界";
+                "请求" => format!("({},{})", x, y),
+                "图像尺寸" => format!("{}x{}", width, height)
+            );
+            return None;
+        }
+        // 遍历找到对应像素
+        for (py, row) in image.enumerate_rows() {
+            if py == y {
+                for (px, _pos, pixel) in row {
+                    if px == x {
+                        let color = [pixel.0[0], pixel.0[1], pixel.0[2]];
+                        return Some(color);
+                    }
+                }
             }
         }
-        false
+        None
+    }
+
+    /// 检测目标 Buff 区域是否已存在指定 Buff（遍历全部 16 个格子位置扫描）
+    /// 检测点定义单个图标内的特征点，在所有 16 个格子位置逐一尝试
+    /// base_x, base_y: Buff 区域起点坐标
+    /// 返回匹配到的格子编号 (0-15)，未找到返回 None
+    pub fn is_buff_active(&self, points: &[crate::ipc::BuffDetectionPoint], tolerance: u8, base_x: u32, base_y: u32, logger: &Logger) -> Option<u8> {
+        if points.is_empty() {
+            return None;
+        }
+        // 遍历 16 个格子位置
+        for grid_slot in 0..16u8 {
+            let mut all_match = true;
+            for point in points {
+                let (abs_x, abs_y) = point.absolute_position_at(grid_slot, base_x, base_y);
+                // 获取实际像素颜色
+                let actual_color = self.get_pixel_color(abs_x, abs_y, logger);
+                let expected_color = point.color;
+                
+                if let Some(actual) = actual_color {
+                    // 检查颜色是否在容差范围内
+                    let dr = (actual[0] as i16 - expected_color[0] as i16).abs();
+                    let dg = (actual[1] as i16 - expected_color[1] as i16).abs();
+                    let db = (actual[2] as i16 - expected_color[2] as i16).abs();
+                    let matches = dr <= tolerance as i16 && dg <= tolerance as i16 && db <= tolerance as i16;
+                    
+                    if !matches {
+                        all_match = false;
+                        break;
+                    }
+                } else {
+                    all_match = false;
+                    break;
+                }
+            }
+            if all_match {
+                return Some(grid_slot);
+            }
+        }
+        None
     }
 }
