@@ -141,7 +141,8 @@ fn main() {
                 enable_client_move_tracking,
                 disable_client_move_tracking,
                 get_recent_logs,
-                toggle_buff_overlay
+                toggle_buff_overlay,
+                save_default_config
             ]
         )
         .run(context)
@@ -798,4 +799,16 @@ fn toggle_buff_overlay(app_handle: tauri::AppHandle, show: bool, buff_area_x: Op
             drop(window.eval("hideBuffArea()"));
         }
     }
+}
+
+/// 将当前账号配置保存为默认模板
+#[tauri::command]
+fn save_default_config(profile_id: String, app_handle: tauri::AppHandle) -> Result<(), String> {
+    let source = config_file_path(&app_handle, &profile_id);
+    let dest = format!(
+        r"{}\.botconfig_default",
+        app_handle.path_resolver().app_data_dir().unwrap().to_string_lossy()
+    );
+    std::fs::copy(&source, &dest).map_err(|e| format!("保存默认模板失败: {}", e))?;
+    Ok(())
 }

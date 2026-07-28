@@ -416,6 +416,33 @@ impl ImageAnalyzer {
         }
     }
 
+    /// 检测队伍面板是否已打开
+    /// 扫描屏幕区域 (152,357) → (183,372)（宽32×高16像素）
+    /// 统计 RGB 值在 245-255 范围内的白色像素个数
+    /// 若数量 > 5 则判定面板已打开
+    pub fn is_party_panel_open(&self) -> bool {
+        let image = match self.image.as_ref() {
+            Some(img) => img,
+            None => return false,
+        };
+        let (x_start, y_start) = (152u32, 357u32);
+        let (x_end, y_end) = (183u32, 372u32);
+        let mut white_count = 0u32;
+
+        for y in y_start..=y_end {
+            for x in x_start..=x_end {
+                if x >= image.width() || y >= image.height() {
+                    continue;
+                }
+                let pixel = image.get_pixel(x, y);
+                if pixel[0] >= 245 && pixel[1] >= 245 && pixel[2] >= 245 {
+                    white_count += 1;
+                }
+            }
+        }
+        white_count > 5
+    }
+
     /// 获取指定坐标的像素颜色 (R, G, B)
     pub fn get_pixel_color(&self, x: u32, y: u32, logger: &Logger) -> Option<[u8; 3]> {
         let image = self.image.as_ref()?;
@@ -443,42 +470,86 @@ impl ImageAnalyzer {
     }
 
     /// 检测目标 Buff 区域是否已存在指定 Buff（遍历全部 16 个格子位置扫描）
-    /// 检测点定义单个图标内的特征点，在所有 16 个格子位置逐一尝试
+    /// 使用色值差匹配：检测点之间的相对色值差，而非绝对色值
+    /// 半透明图标受背景色影响，但检测点间的色值差保持稳定
     /// base_x, base_y: Buff 区域起点坐标
     /// 返回匹配到的格子编号 (0-15)，未找到返回 None
     pub fn is_buff_active(&self, points: &[crate::ipc::BuffDetectionPoint], tolerance: u8, base_x: u32, base_y: u32, logger: &Logger) -> Option<u8> {
         if points.is_empty() {
             return None;
         }
+
+        // 计算期望色值差（以第一个点为基准）
+        let expected_diffs = Self::compute_expected_diffs(points);
+
         // 遍历 16 个格子位置
         for grid_slot in 0..16u8 {
-            let mut all_match = true;
+            // 获取所有检测点的实际颜色
+            let mut actual_colors: Vec<Option<[u8; 3]>> = Vec::with_capacity(points.len());
+            let mut all_valid = true;
             for point in points {
                 let (abs_x, abs_y) = point.absolute_position_at(grid_slot, base_x, base_y);
-                // 获取实际像素颜色
-                let actual_color = self.get_pixel_color(abs_x, abs_y, logger);
-                let expected_color = point.color;
-                
-                if let Some(actual) = actual_color {
-                    // 检查颜色是否在容差范围内
-                    let dr = (actual[0] as i16 - expected_color[0] as i16).abs();
-                    let dg = (actual[1] as i16 - expected_color[1] as i16).abs();
-                    let db = (actual[2] as i16 - expected_color[2] as i16).abs();
-                    let matches = dr <= tolerance as i16 && dg <= tolerance as i16 && db <= tolerance as i16;
-                    
-                    if !matches {
-                        all_match = false;
-                        break;
-                    }
-                } else {
-                    all_match = false;
-                    break;
+                match self.get_pixel_color(abs_x, abs_y, logger) {
+                    Some(color) => actual_colors.push(Some(color)),
+                    None => { all_valid = false; break; }
                 }
             }
-            if all_match {
+            if !all_valid { continue; }
+
+            // 匹配：单点用绝对颜色，多点用色值差
+            let matches = if points.len() == 1 {
+                let actual = actual_colors[0].unwrap();
+                let expected = points[0].color;
+                let dr = (actual[0] as i16 - expected[0] as i16).abs();
+                let dg = (actual[1] as i16 - expected[1] as i16).abs();
+                let db = (actual[2] as i16 - expected[2] as i16).abs();
+                dr <= tolerance as i16 && dg <= tolerance as i16 && db <= tolerance as i16
+            } else {
+                Self::match_color_diffs(&actual_colors, &expected_diffs, tolerance)
+            };
+
+            if matches {
                 return Some(grid_slot);
             }
         }
         None
+    }
+
+    /// 计算检测点之间的期望色值差（以第一个点为基准 A）
+    /// 返回 Vec<(dR, dG, dB)> 即 B-A, C-A, ...
+    fn compute_expected_diffs(points: &[crate::ipc::BuffDetectionPoint]) -> Vec<(i16, i16, i16)> {
+        let base = points[0].color;
+        points[1..].iter().map(|p| {
+            (
+                p.color[0] as i16 - base[0] as i16,
+                p.color[1] as i16 - base[1] as i16,
+                p.color[2] as i16 - base[2] as i16,
+            )
+        }).collect()
+    }
+
+    /// 比较实际色值差与期望色值差是否在容差范围内
+    fn match_color_diffs(actual_colors: &[Option<[u8; 3]>], expected_diffs: &[(i16, i16, i16)], tolerance: u8) -> bool {
+        let base = match actual_colors[0] {
+            Some(c) => c,
+            None => return false,
+        };
+        for (i, &(er, eg, eb)) in expected_diffs.iter().enumerate() {
+            let actual = match actual_colors[i + 1] {
+                Some(c) => c,
+                None => return false,
+            };
+            let dr = actual[0] as i16 - base[0] as i16;
+            let dg = actual[1] as i16 - base[1] as i16;
+            let db = actual[2] as i16 - base[2] as i16;
+            // 比较差值的差
+            let diff_r = (dr - er).abs();
+            let diff_g = (dg - eg).abs();
+            let diff_b = (db - eb).abs();
+            if diff_r > tolerance as i16 || diff_g > tolerance as i16 || diff_b > tolerance as i16 {
+                return false;
+            }
+        }
+        true
     }
 }

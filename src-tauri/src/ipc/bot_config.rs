@@ -156,6 +156,10 @@ impl Slot {
         if cooldown.is_some() {
             return cooldown;
         }
+        // BuffSkill 默认冷却时间为 8 分钟（480000 毫秒）
+        if self.slot_type == SlotType::BuffSkill {
+            return Some(480000);
+        }
         Some(100)
     }
 
@@ -600,12 +604,20 @@ impl BotConfig {
         }
     }
 
-    /// Deserialize config from disk
+    /// Deserialize config from disk, falling back to default template, then hardcoded defaults
     pub fn deserialize_or_default(path: String) -> Self {
-        if let Ok(mut file) = File::open(path) {
-            serde_json::from_reader::<_, BotConfig>(&mut file).unwrap_or_default()
-        } else {
-            Self::default()
+        // 1. Try loading the profile's own config
+        if let Ok(mut file) = File::open(&path) {
+            return serde_json::from_reader::<_, BotConfig>(&mut file).unwrap_or_default();
         }
+        // 2. Try loading from default template (.botconfig_default in same directory)
+        if let Some(parent) = std::path::Path::new(&path).parent() {
+            let template_path = parent.join(".botconfig_default");
+            if let Ok(mut file) = File::open(template_path) {
+                return serde_json::from_reader::<_, BotConfig>(&mut file).unwrap_or_default();
+            }
+        }
+        // 3. Fall back to hardcoded defaults
+        Self::default()
     }
 }

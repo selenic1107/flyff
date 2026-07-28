@@ -25,9 +25,10 @@ type Props = {
     onChange: (config: SupportConfigModel) => void,
     botStopWatch: StopWatchValues | null,
     botState: string,
+    profileId?: string,
 }
 
-const SupportConfig = ({ className, info, config, onChange, botStopWatch, botState }: Props) => {
+const SupportConfig = ({ className, info, config, onChange, botStopWatch, botState, profileId }: Props) => {
     const debugModal = useModal()
     const resetSlotYesNo = useModal(debugModal)
     const onDeathModal = useModal()
@@ -53,6 +54,15 @@ const SupportConfig = ({ className, info, config, onChange, botStopWatch, botSta
             buff_area_x: config.buff_area_x ?? 306,
             buff_area_y: config.buff_area_y ?? 74
         }).catch(() => {})
+    }
+
+    const handleSaveDefaultConfig = () => {
+        if (!profileId) return
+        invoke('save_default_config', { profileId }).then(() => {
+            alert('已保存为默认模板，新账号将自动继承此配置')
+        }).catch((err) => {
+            alert('保存失败: ' + err)
+        })
     }
 
     return (
@@ -158,6 +168,7 @@ const SupportConfig = ({ className, info, config, onChange, botStopWatch, botSta
                             <BooleanSlider value={config.is_in_party ?? false} onChange={() => {}} />
                         </div>
                         <button className="btn sm" onClick={debugModal.open}>设置 ⚙️</button>
+                        <button className="btn sm" onClick={handleSaveDefaultConfig}>💾 保存为默认模板</button>
                     </div>
                 </div>
             )}

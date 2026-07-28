@@ -116,6 +116,14 @@ const SlotModal = ({className, isShowing, hide, index, slot, onChange, barIndex,
                         />
                     }
 
+                    {slot.slot_type === 'BuffSkill' && botMode === 'support' &&
+                        <ConfigTableRow
+                            layout="v"
+                            label={<ConfigLabel name="团队下对自己启用" helpText="在团队模式下是否对自己施放此Buff" />}
+                            item={<BooleanSlider value={slot.self_buff_in_party ?? true} onChange={value => {slot.self_buff_in_party = value;onChange(barIndex, index, slot)}} />}
+                        />
+                    }
+
                     <ConfigTableRow
                         layout="v"
                         label={<ConfigLabel name="启用" />}

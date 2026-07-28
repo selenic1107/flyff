@@ -128,7 +128,7 @@ function setInputChat(text) {
 }
 
 // ===== Buff 检测可视化 Overlay =====
-function updateBuffOverlay(buffs) {
+function updateBuffOverlay(data) {
     let container = document.getElementById('__buff_overlay__')
     if (!container) {
         container = document.createElement('div')
@@ -137,17 +137,24 @@ function updateBuffOverlay(buffs) {
         document.body.appendChild(container)
     }
     container.innerHTML = ''
-    if (!buffs || buffs.length === 0) return
+    if (!data) return
+
+    // 兼容旧格式（数组）和新格式（对象）
+    const buffs = Array.isArray(data) ? data : (data.buffs || [])
+    const buffCount = Array.isArray(data) ? buffs.length : (data.buff_count || 0)
+    const buffAreaX = data.buff_area_x
+    const buffAreaY = data.buff_area_y
+
+    if (buffs.length === 0) return
 
     for (const b of buffs) {
         const cx = b.icon_cx
         const cy = b.icon_cy
         if (cx == null || cy == null) continue
-        const firstColor = (b.points && b.points.length > 0 && b.points[0].color) || '#00ff66'
 
-        // 以图标为中心画 22x22 矩形（图标 20x20，矩形居中超出 1px）
+        // 以图标为中心画 22x22 紫色矩形框（2px 边框）
         const rect = document.createElement('div')
-        rect.style.cssText = `position:absolute;left:${cx - 11}px;top:${cy - 11}px;width:22px;height:22px;border:1px solid ${firstColor};box-sizing:border-box;`
+        rect.style.cssText = `position:absolute;left:${cx - 11}px;top:${cy - 11}px;width:22px;height:22px;border:2px solid #a020f0;box-sizing:border-box;`
         container.appendChild(rect)
 
         // 按键标签：图标下边缘 + 48px
@@ -156,6 +163,14 @@ function updateBuffOverlay(buffs) {
         label.style.cssText = `position:absolute;left:${cx - 16}px;top:${labelTop}px;font:bold 11px monospace;color:#fff;background:rgba(0,0,0,0.75);padding:1px 4px;border-radius:2px;white-space:nowrap;`
         label.textContent = b.key_label
         container.appendChild(label)
+    }
+
+    // Buff 计数标签：显示在 Buff 区域起点左侧
+    if (buffAreaX != null && buffAreaY != null) {
+        const countLabel = document.createElement('div')
+        countLabel.style.cssText = `position:absolute;left:${buffAreaX - 30}px;top:${buffAreaY}px;font:bold 14px monospace;color:#fff;background:rgba(128,0,128,0.9);padding:2px 6px;border-radius:3px;`
+        countLabel.textContent = buffCount
+        container.appendChild(countLabel)
     }
 }
 

@@ -37,10 +37,12 @@ pub struct SupportBehavior<'a> {
     target_buffing: bool,
     //is_on_flight: bool,
     buff_counter: u32,
-    /// 上次 Buff 检测时间（控制 overlay 更新频率）
-    last_buff_check: Option<Instant>,
     /// 当前检测周期内已检查过的 Buff 槽位（避免重复检查同一个）
     buff_cycle_checked: Vec<(usize, usize)>,
+    /// 上一轮 Buff 检测周期完成时间（用于轮间等待 buff_check_interval）
+    last_buff_cycle_complete: Option<Instant>,
+    /// 队伍面板是否检测到已打开（像素检测自动判定）
+    party_panel_open: bool,
 }
 
 impl<'a> Behavior<'a> for SupportBehavior<'a> {
@@ -62,8 +64,9 @@ impl<'a> Behavior<'a> for SupportBehavior<'a> {
             self_buffing: false,
             target_buffing: false,
             buff_counter: 0,
-            last_buff_check: None,
             buff_cycle_checked: Vec::new(),
+            last_buff_cycle_complete: None,
+            party_panel_open: false,
             //is_on_flight: false,
         }
     }
@@ -78,6 +81,7 @@ impl<'a> Behavior<'a> for SupportBehavior<'a> {
         self.wait_duration = None;
         self.wait_start = Instant::now();
         self.buff_cycle_checked.clear();
+        self.last_buff_cycle_complete = None;
         slog::debug!(self.logger, "辅助行为已停止");
     }
 
@@ -95,6 +99,15 @@ impl<'a> Behavior<'a> for SupportBehavior<'a> {
         self.update_slots_usage(config);
 
         self.has_target = image.client_stats.target_is_mover;
+
+        // 像素检测队伍面板状态
+        if config.is_in_party() {
+            let panel_open = image.is_party_panel_open();
+            if panel_open != self.party_panel_open {
+                slog::debug!(self.logger, "队伍面板状态变化"; "打开" => panel_open);
+                self.party_panel_open = panel_open;
+            }
+        }
 
         self.use_party_skills(config);
         self.check_self_restorations(config, image);
@@ -130,12 +143,7 @@ impl<'a> Behavior<'a> for SupportBehavior<'a> {
         }
 
         if self.wait_cooldown() {
-            // 治疗/复活等等待期间，重置 Buff 检测序列，确保恢复后从头开始
-            if !self.buff_cycle_checked.is_empty() {
-                slog::debug!(self.logger, "等待冷却中，重置Buff检测序列";
-                    "已检查数量" => self.buff_cycle_checked.len());
-                self.buff_cycle_checked.clear();
-            }
+            // 等待冷却期间不重置 buff_cycle_checked，保持 Buff 检测连续性
             return;
         }
         self.random_camera_movement();
@@ -154,23 +162,36 @@ impl<'a> Behavior<'a> for SupportBehavior<'a> {
 
         // 目标 Buff 检测与施放：遍历所有 BuffSkill 槽位，每个槽位每检测周期只检查一次
         if self.self_buffing == false && image.client_stats.target_is_alive {
+            // 轮间间隔控制：轮内（buff_cycle_checked非空）立即检测，轮间等待 buff_check_interval
+            let in_buff_cycle = !self.buff_cycle_checked.is_empty();
+            let should_check_buffs = if in_buff_cycle {
+                true
+            } else {
+                match self.last_buff_cycle_complete {
+                    Some(last_complete) => last_complete.elapsed().as_millis() >= config.buff_check_interval(),
+                    None => true,
+                }
+            };
+
+            if should_check_buffs {
             loop {
                 // 统计当前 Buff 数量和配置数量
-                let current_buffs = self.count_current_buffs(config, image);
+                let (current_buffs, detected_buffs) = self.count_current_buffs(config, image);
                 let configured_buffs = self.count_configured_buffs(config);
 
-                // 如果当前 Buff 数量 >= 配置数量，目标已有所有 Buff，重置周期并等待
-                if current_buffs >= configured_buffs {
+                // 如果当前 Buff 数量 == 配置数量，目标已有所有 Buff，重置周期并等待
+                if current_buffs == configured_buffs {
                     if !self.buff_cycle_checked.is_empty() {
                         slog::debug!(self.logger, "目标Buff已满，重置检测周期";
                             "已检查数量" => self.buff_cycle_checked.len());
                     }
                     self.buff_cycle_checked.clear();
+                    self.last_buff_cycle_complete = Some(Instant::now());
                     break;
                 }
 
                 // 当前 Buff 数量 < 配置数量，需要继续检查/施放
-                let next_buff = self.get_next_buff_slot(config);
+                let next_buff = self.get_next_buff_slot(config, &detected_buffs);
                 match next_buff {
                     Some(slot_index) => {
                         self.buff_cycle_checked.push(slot_index);
@@ -185,21 +206,16 @@ impl<'a> Behavior<'a> for SupportBehavior<'a> {
                             "当前Buff" => current_buffs,
                             "配置Buff" => configured_buffs);
                         self.buff_cycle_checked.clear();
+                        self.last_buff_cycle_complete = Some(Instant::now());
                         break;
                     }
                 }
             }
+            }
         }
 
-        // 更新 Buff 检测可视化 overlay（按配置间隔）
-        let should_update_overlay = match self.last_buff_check {
-            Some(last_check) => last_check.elapsed().as_millis() >= config.buff_check_interval(),
-            None => true,
-        };
-        if should_update_overlay {
-            self.last_buff_check = Some(Instant::now());
-            self.update_buff_overlay(config, image);
-        }
+        // 更新 Buff 检测可视化 overlay（有目标时始终更新）
+        self.update_buff_overlay(config, image);
     }
 }
 
@@ -300,6 +316,7 @@ impl SupportBehavior<'_> {
                 }
             }
 
+            let key_label = Self::buff_key_label(slot.0, slot.1);
             if is_self_buff {
                 if self.self_buffing == false {
                     self.self_buffing = true;
@@ -314,6 +331,7 @@ impl SupportBehavior<'_> {
                     self.buff_counter = 0;
                 }
             }
+            slog::debug!(self.logger, "准备施放Buff：{}", key_label);
             self.send_slot(slot, is_self_buff);
             self.buff_counter += 1;
             self.wait(Duration::from_millis(BUFF_CAST_TIME));
@@ -460,8 +478,8 @@ impl SupportBehavior<'_> {
         None
     }
 
-    /// 获取下一个未检查的 BuffSkill 槽位（遍历所有 9×20 槽位，跳过已检查的）
-    fn get_next_buff_slot(&self, config: &SupportConfig) -> Option<(usize, usize)> {
+    /// 获取下一个未检查的 BuffSkill 槽位（跳过无检测点、已检查、已检测到的）
+    fn get_next_buff_slot(&self, config: &SupportConfig, detected_buffs: &[(usize, usize)]) -> Option<(usize, usize)> {
         for bar in 0..9 {
             let slots = config.slots(bar);
             for slot_idx in 0..20 {
@@ -472,7 +490,15 @@ impl SupportBehavior<'_> {
                 if !slot.slot_enabled() {
                     continue;
                 }
+                // 跳过无检测点的Buff
+                if slot.buff_detection_points().is_none() {
+                    continue;
+                }
                 if self.buff_cycle_checked.contains(&(bar, slot_idx)) {
+                    continue;
+                }
+                // 跳过已检测到的Buff
+                if detected_buffs.contains(&(bar, slot_idx)) {
                     continue;
                 }
                 return Some((bar, slot_idx));
@@ -481,42 +507,48 @@ impl SupportBehavior<'_> {
         None
     }
 
-    /// 统计目标当前 Buff 数量：检测每个格子偏移(1,18)位置的色值是否为 c8d1ca
-    fn count_current_buffs(&self, config: &SupportConfig, image: &ImageAnalyzer) -> u8 {
+    /// 统计目标当前 Buff 数量：遍历所有启用的 BuffSkill 槽位，使用检测点匹配
+    /// 返回：(已检测到的Buff数量, 已检测到的Buff位置列表)
+    fn count_current_buffs(&self, config: &SupportConfig, image: &ImageAnalyzer) -> (u8, Vec<(usize, usize)>) {
         let base_x = config.buff_area_x();
         let base_y = config.buff_area_y();
         let tolerance = config.buff_tolerance();
-        let target_color: [u8; 3] = [0xc8, 0xd1, 0xca];
         let mut count = 0u8;
+        let mut detected = Vec::new();
 
-        for grid_slot in 0..16u8 {
-            let col = (grid_slot % 8) as u32;
-            let row = (grid_slot / 8) as u32;
-            // 格子左上角 + 偏移(1, 18)
-            let check_x = base_x + col * 24 + 1;
-            let check_y = base_y + row * 24 + 18;
-
-            if let Some(actual_color) = image.get_pixel_color(check_x, check_y, self.logger) {
-                // 检查是否在容差范围内
-                let dr = (actual_color[0] as i16 - target_color[0] as i16).abs() as u8;
-                let dg = (actual_color[1] as i16 - target_color[1] as i16).abs() as u8;
-                let db = (actual_color[2] as i16 - target_color[2] as i16).abs() as u8;
-                if dr <= tolerance && dg <= tolerance && db <= tolerance {
-                    count += 1;
+        for bar in 0..9 {
+            let slots = config.slots(bar);
+            for slot_idx in 0..20 {
+                let slot = &slots[slot_idx];
+                if slot.get_slot_type() != SlotType::BuffSkill {
+                    continue;
+                }
+                if !slot.slot_enabled() {
+                    continue;
+                }
+                // 只检测有检测点的Buff
+                if let Some(points) = slot.buff_detection_points() {
+                    if image.is_buff_active(points, tolerance, base_x, base_y, self.logger).is_some() {
+                        count += 1;
+                        detected.push((bar, slot_idx));
+                    }
                 }
             }
         }
-        count
+        (count, detected)
     }
 
-    /// 统计已配置的 BuffSkill 数量（所有栏位中启用的 BuffSkill 槽位）
+    /// 统计已配置的 BuffSkill 数量（只计有检测点的启用BuffSkill）
     fn count_configured_buffs(&self, config: &SupportConfig) -> u8 {
         let mut count = 0u8;
         for bar in 0..9 {
             let slots = config.slots(bar);
             for slot in &slots {
                 if slot.get_slot_type() == SlotType::BuffSkill && slot.slot_enabled() {
-                    count += 1;
+                    // 只计有检测点的Buff
+                    if slot.buff_detection_points().is_some() {
+                        count += 1;
+                    }
                 }
             }
         }
@@ -659,7 +691,7 @@ impl SupportBehavior<'_> {
     /// 更新游戏画面上的 Buff 检测可视化 overlay
     fn update_buff_overlay(&self, config: &SupportConfig, image: &ImageAnalyzer) {
         let detected = self.get_detected_buffs(config, image);
-        // 构造 JSON 数组传给 JS
+        // 构造 JSON 传给 JS（包含 Buff 列表和统计信息）
         let items: Vec<String> = detected
             .iter()
             .map(|(key_label, (icon_cx, icon_cy), points)| {
@@ -678,7 +710,16 @@ impl SupportBehavior<'_> {
                 )
             })
             .collect();
-        let json = format!("[{}]", items.join(","));
-        drop(self.window.eval(format!("updateBuffOverlay({})", json).as_str()));
+        let json = format!(
+            r#"{{"buffs":[{}],"buff_count":{},"buff_area_x":{},"buff_area_y":{}}}"#,
+            items.join(","),
+            detected.len(),
+            config.buff_area_x(),
+            config.buff_area_y()
+        );
+        drop(self.window.eval(format!(
+            r#"(function(){{ if(typeof updateBuffOverlay==='function'){{updateBuffOverlay({})}} }})()"#,
+            json
+        ).as_str()));
     }
 }

@@ -110,6 +110,7 @@ export type SlotModel = {
     slot_threshold?: number,
     slot_enabled: boolean,
     buff_detection_points?: BuffDetectionPoint[],
+    self_buff_in_party?: boolean,
 }
 export type SlotBarHolder = {
     slots: SlotBarModel

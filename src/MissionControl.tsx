@@ -1,6 +1,6 @@
 import styled from "styled-components"
 import { listen, emit } from '@tauri-apps/api/event'
-import { useEffect, useState } from "react"
+import { useEffect, useState, useRef } from "react"
 import { isNil } from 'lodash'
 
 import TabControl from "./components/TabControl"
@@ -25,13 +25,22 @@ type Props = {
     className?: string,
     currentVersion?: string,
     lastVersion?: string,
+    profileId?: string,
 }
 
-const MissionControl = ({ className, lastVersion, currentVersion }: Props) => {
+const MissionControl = ({ className, lastVersion, currentVersion, profileId }: Props) => {
     //const [imageData, setImageData] = useState({ data: '', width: 0, height: 0 })
     const [info, setInfo] = useState<FrontendInfoModel | null>(null);
     const [config, setConfig] = useState<BotConfigModel | null>(null);
     const [logs, setLogs] = useState<string[]>([]);
+    const logContentRef = useRef<HTMLDivElement>(null);
+
+    // 日志自动滚动到底部
+    useEffect(() => {
+        if (logContentRef.current) {
+            logContentRef.current.scrollTop = logContentRef.current.scrollHeight;
+        }
+    }, [logs]);
 
     useEffect(() => {
         listen<string>('bot_visualizer_update', event => {
@@ -119,7 +128,7 @@ const MissionControl = ({ className, lastVersion, currentVersion }: Props) => {
                         </TabControl>
                         <div className="config-container">
                             {config?.mode === 'Farming' && (<FarmingConfig botState={farmingState} botStopWatch={farmStopWatch.watch} info={info} config={config.farming_config} onChange={makeConfigUpdater('farming_config')} />)}
-                            {config?.mode === 'Support' && (<SupportConfig botState={supportState} botStopWatch={suppStopWatch.watch} info={info} config={config.support_config} onChange={makeConfigUpdater('support_config')} />)}
+                            {config?.mode === 'Support' && (<SupportConfig botState={supportState} botStopWatch={suppStopWatch.watch} info={info} config={config.support_config} onChange={makeConfigUpdater('support_config')} profileId={profileId} />)}
                             {config?.mode === 'AutoShout' && (<ShoutConfig config={config.shout_config} onChange={makeConfigUpdater('shout_config')} />)}
                         </div>
                     </>
@@ -134,14 +143,13 @@ const MissionControl = ({ className, lastVersion, currentVersion }: Props) => {
                     {!isNil(config?.mode) && <div className="btn" onClick={setRunningToggle}>{config?.is_running ? '停止' : '开始'}</div>}
                 </div>
                 <div className="log-container">
-                    <div className="log-title">日志</div>
-                    <div className="log-content">
+                    <div className="log-content" ref={logContentRef}>
                         {logs.map((log, i) => (
                             <div key={i} className="log-entry">{log}</div>
                         ))}
                     </div>
                 </div>
-                <Footer currentVersion={currentVersion} lastVersion={lastVersion} />
+                {/* <Footer currentVersion={currentVersion} lastVersion={lastVersion} /> */}
             </div>}
 
             {lightMode &&

@@ -276,7 +276,7 @@ const Launcher = ({ className }: Props) => {
                 {isLaunched && (
                     <>
                         <ProfileDisplay profileId={profileId?? ""} />
-                        <MissionControl currentVersion={currentVersion} lastVersion={lastVersion.current} />
+                        <MissionControl currentVersion={currentVersion} lastVersion={lastVersion.current} profileId={profileId} />
                     </>
                 )}
 
