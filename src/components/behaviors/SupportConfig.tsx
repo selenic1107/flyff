@@ -1,15 +1,19 @@
-import { createSlotBars, SupportConfigModel } from "../../models/BotConfig"
+import { createSlotBars, SupportConfigModel, SlotBars, SlotType } from "../../models/BotConfig"
 import { FrontendInfoModel } from "../../models/FrontendInfo"
+import { useState, useEffect } from "react"
 
 import Modal from '../Modal'
 import useModal from '../utils/UseModal'
 import YesNoModal from '../YesNoModal'
-import SlotBar from "../SlotBar"
-import { StopWatchValues, useStopWatch } from "../utils/StopWatch"
+import CollapsibleSection from '../config/CollapsibleSection'
+import SkillRow from '../config/SkillRow'
+import BuffRows from '../config/BuffRows'
+import { findSlotIndexByType, usedSlotIndices } from '../config/hotkey'
+import { buffDetectionToText, applyBuffDetectionText } from '../config/buffDetection'
+import { StopWatchValues } from "../utils/StopWatch"
 
 import BooleanSlider from '../config/BooleanSlider'
 import ConfigLabel from '../config/ConfigLabel'
-import ConfigPanel from '../config/ConfigPanel'
 import ConfigTable from '../config/ConfigTable'
 import ConfigTableRow from '../config/ConfigTableRow'
 import styled from "styled-components"
@@ -65,9 +69,41 @@ const SupportConfig = ({ className, info, config, onChange, botStopWatch, botSta
         })
     }
 
+    // 技能栏（bar 0）编辑辅助
+    const slotBars = config.slot_bars
+    const updateSlotBars = (next: SlotBars) => onChange({ ...config, slot_bars: next })
+    // 函数式更新器：确保 BuffRows 内 pending 行始终拿到最新 slotBars，避免闭包过期
+    const updateSlotBarsFn = (updater: (prev: SlotBars) => SlotBars) => {
+        const current = config.slot_bars
+        const next = updater(current!)
+        onChange({ ...config, slot_bars: next })
+    }
+    const used = usedSlotIndices(slotBars)
+    const idxOf = (type: SlotType) => findSlotIndexByType(slotBars, type)
+    const occ = (self: number) => used.filter(i => i !== self)
+
+    // 检测点批量编辑文本（仅调试模式可见）
+    const [detText, setDetText] = useState('')
+    useEffect(() => {
+        if (debugModal.isShown) setDetText(buffDetectionToText(config.slot_bars))
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debugModal.isShown])
+
     return (
         <div className={className}>
-            <SlotBar botMode="support" config={config} onChange={onChange} />
+            <div className="skill-config">
+                <CollapsibleSection title="buff技能">
+                    <BuffRows slotBars={slotBars} onChange={updateSlotBars} slotBarsUpdater={updateSlotBarsFn} showIcon showTargetSelf />
+                </CollapsibleSection>
+                <CollapsibleSection title="治疗技能">
+                    <SkillRow label="治疗" type="HealSkill" slotBars={slotBars} onChange={updateSlotBars}
+                        currentIndex={idxOf('HealSkill')} occupied={occ(idxOf('HealSkill'))} showCooldown showThreshold />
+                    <SkillRow label="群体治疗" type="AOEHealSkill" slotBars={slotBars} onChange={updateSlotBars}
+                        currentIndex={idxOf('AOEHealSkill')} occupied={occ(idxOf('AOEHealSkill'))} showCooldown showThreshold />
+                    <SkillRow label="复活" type="RezSkill" slotBars={slotBars} onChange={updateSlotBars}
+                        currentIndex={idxOf('RezSkill')} occupied={occ(idxOf('RezSkill'))} showCooldown showThreshold thresholdDisabled />
+                </CollapsibleSection>
+            </div>
             <YesNoModal isShowing={resetSlotYesNo.isShown} hide={resetSlotYesNo.close}
                 title={<h4>确认重置技能槽，此操作不可撤销</h4>}
                 onYes={() => {
@@ -111,6 +147,14 @@ const SupportConfig = ({ className, info, config, onChange, botStopWatch, botSta
                     {config.debug_mode && <ConfigTableRow
                         label={<ConfigLabel name="Buff区域Y" helpText="Buff检测区域起点Y坐标" />}
                         item={<NumericInput value={config.buff_area_y ?? 74} onChange={value => onChange?.({ ...config, buff_area_y: value })} />}
+                    />}
+                    {config.debug_mode && <ConfigTableRow
+                        layout="v"
+                        label={<ConfigLabel name="Buff检测点（批量）" helpText="每行对应一个buff技能，行序=快捷键顺序（1→9→0→alt+1→…→alt+0）。格式：@x,y,rrggbb|@x,y,rrggbb，无检测点留空行。" />}
+                        item={<div className="det-editor">
+                            <textarea rows={6} value={detText} onChange={e => setDetText(e.target.value)} />
+                            <button onClick={() => onChange({ ...config, slot_bars: applyBuffDetectionText(config.slot_bars, detText) })}>应用</button>
+                        </div>}
                     />}
                     <ConfigTableRow
                         label={<ConfigLabel name="显示Buff区域" helpText="在游戏窗口显示Buff检测区域" />}
@@ -177,6 +221,36 @@ const SupportConfig = ({ className, info, config, onChange, botStopWatch, botSta
 }
 
 export default styled(SupportConfig)`
+    & .skill-config {
+        width: calc(min(640px, max(320px, 76vw)));
+        margin: 0 auto;
+
+        /* 治疗技能区块增加行间距 */
+        & > div:nth-child(2) .body {
+            gap: 0.65rem;
+            padding: 0.5rem 0.5rem;
+        }
+    }
+
+    & .det-editor {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        width: 100%;
+
+        & textarea {
+            width: 100%;
+            resize: vertical;
+            background: hsla(0,0%,0%,.75);
+            border: 2px solid hsla(0,0%,0%,.75);
+            border-radius: .25rem;
+            color: white;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: .8rem;
+            padding: .25rem;
+        }
+    }
+
     & .info {
         & .info-buttons {
             display: flex;

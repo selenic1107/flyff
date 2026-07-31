@@ -7,37 +7,29 @@ import IconAOEAttackSkill from '../assets/aoe_attack_skill.png'
 import IconRezSkill from '../assets/rez_spell.png'
 import IconPartySkill from '../assets/party_skill_icon.png'
 
-// Buff 技能图标（按快捷键名称映射）
+// Buff 技能图标（按 buff 行顺序从小到大读取 src/assets/buff）
+import BuffIcon0 from '../assets/buff/0.png'
+import BuffIcon1 from '../assets/buff/1.png'
+import BuffIcon2 from '../assets/buff/2.png'
+import BuffIcon3 from '../assets/buff/3.png'
+import BuffIcon4 from '../assets/buff/4.png'
+import BuffIcon5 from '../assets/buff/5.png'
+import BuffIcon6 from '../assets/buff/6.png'
 import BuffIcon7 from '../assets/buff/7.png'
 import BuffIcon8 from '../assets/buff/8.png'
-import BuffIconAlt0 from '../assets/buff/alt+0.png'
-import BuffIconAlt1 from '../assets/buff/alt+1.png'
-import BuffIconAlt2 from '../assets/buff/alt+2.png'
-import BuffIconAlt3 from '../assets/buff/alt+3.png'
-import BuffIconAlt4 from '../assets/buff/alt+4.png'
-import BuffIconAlt5 from '../assets/buff/alt+5.png'
-import BuffIconAlt6 from '../assets/buff/alt+6.png'
-import BuffIconAlt7 from '../assets/buff/alt+7.png'
-import BuffIconAlt8 from '../assets/buff/alt+8.png'
-import BuffIconAlt9 from '../assets/buff/alt+9.png'
+import BuffIcon9 from '../assets/buff/9.png'
+import BuffIcon10 from '../assets/buff/10.png'
+import BuffIcon11 from '../assets/buff/11.png'
 
-/** 根据快捷键名称获取对应的 Buff 图标 */
-export const getBuffIconByKey = (keyName: string): string | null => {
-    const iconMap: Record<string, string> = {
-        '7': BuffIcon7,
-        '8': BuffIcon8,
-        'Alt+0': BuffIconAlt0,
-        'Alt+1': BuffIconAlt1,
-        'Alt+2': BuffIconAlt2,
-        'Alt+3': BuffIconAlt3,
-        'Alt+4': BuffIconAlt4,
-        'Alt+5': BuffIconAlt5,
-        'Alt+6': BuffIconAlt6,
-        'Alt+7': BuffIconAlt7,
-        'Alt+8': BuffIconAlt8,
-        'Alt+9': BuffIconAlt9,
-    }
-    return iconMap[keyName] ?? null
+// 按顺序排列的 buff 图标列表（0.png ~ 11.png）
+export const buffIcons: string[] = [
+    BuffIcon0, BuffIcon1, BuffIcon2, BuffIcon3, BuffIcon4, BuffIcon5,
+    BuffIcon6, BuffIcon7, BuffIcon8, BuffIcon9, BuffIcon10, BuffIcon11,
+]
+
+/** 根据 buff 行序号（从 0 开始）获取对应的 Buff 图标；超出数量返回 null（显示占位空框） */
+export const getBuffIconByIndex = (index: number): string | null => {
+    return buffIcons[index] ?? null
 }
 
 export type FixedArray<TItem, TLength extends number> = [TItem, ...TItem[]] & { length: TLength }
@@ -111,6 +103,9 @@ export type SlotModel = {
     slot_enabled: boolean,
     buff_detection_points?: BuffDetectionPoint[],
     self_buff_in_party?: boolean,
+    buff_on_target?: boolean,
+    /** Buff 行顺序号（BuffRows 按此排序渲染；缺省回退槽位索引） */
+    buff_order?: number,
 }
 export type SlotBarHolder = {
     slots: SlotBarModel
@@ -193,6 +188,7 @@ export type BotConfigModel = {
     change_id: number,
     is_running: boolean,
     mode?: ModeModel,
+    others_enabled?: boolean,
     farming_config: FarmingConfigModel,
     support_config: SupportConfigModel,
     shout_config: ShoutConfigModel,

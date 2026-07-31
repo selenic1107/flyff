@@ -1,20 +1,14 @@
 import styled from "styled-components"
 import { listen, emit } from '@tauri-apps/api/event'
 import { useEffect, useState, useRef } from "react"
-import { isNil } from 'lodash'
 
 import TabControl from "./components/TabControl"
-import Tab from "./components/Tab"
-
-import ImageFarm from './assets/btn_leveling.png'
-import ImageSupport from './assets/btn_full_support.png'
-import ImageShout from './assets/btn_shout.png'
+import Tab, { TabKey } from "./components/Tab"
 
 import { BotConfigModel, ModeModel } from './models/BotConfig'
 import FarmingConfig from "./components/behaviors/FarmingConfig"
 import SupportConfig from "./components/behaviors/SupportConfig"
-import ShoutConfig from "./components/behaviors/ShoutConfig"
-import Footer from "./components/Footer"
+import OthersConfig from "./components/behaviors/OthersConfig"
 import { FrontendInfoModel } from "./models/FrontendInfo"
 import { invoke } from "@tauri-apps/api"
 import { useStopWatch } from "./components/utils/StopWatch"
@@ -84,10 +78,25 @@ const MissionControl = ({ className, lastVersion, currentVersion, profileId }: P
     }
 
 
-    const handleTabSelect = (mode: ModeModel) => {
-        const newConfig = { ...config, mode }
-        emit('bot_config_c2s', newConfig)
+    const emitConfig = (c: BotConfigModel) => emit('bot_config_c2s', c)
+
+    // 页签勾选状态（从 config 推导）：刷怪与辅助互斥，其他独立叠加
+    const isFarming = config?.mode === 'Farming'
+    const isSupport = config?.mode === 'Support'
+    const isOthers = (config?.others_enabled ?? false) || config?.mode === 'AutoShout'
+    const anyChecked = isFarming || isSupport || isOthers
+
+    const applySelection = (farming: boolean, support: boolean, others: boolean) => {
+        if (!config) return
+        let mode: ModeModel | undefined = undefined
+        if (farming) mode = 'Farming'
+        else if (support) mode = 'Support'
+        else if (others) mode = 'AutoShout'
+        emitConfig({ ...config, mode, others_enabled: others })
     }
+    const toggleFarming = () => applySelection(!isFarming, false, isOthers)
+    const toggleSupport = () => applySelection(false, !isSupport, isOthers)
+    const toggleOthers = () => applySelection(isFarming, isSupport, !isOthers)
 
     const makeConfigUpdater = (key: string) => <T,>(patchedConfig: T) => {
         const newConfig = { ...config, [key]: patchedConfig }
@@ -95,6 +104,8 @@ const MissionControl = ({ className, lastVersion, currentVersion, profileId }: P
     }
 
     const [lightMode, setLightMode] = useState(false)
+    const [activeTab, setActiveTab] = useState<TabKey | null>(null)
+    const displayTab: TabKey = activeTab ?? (config?.mode === 'Support' ? 'Support' : config?.mode === 'AutoShout' ? 'Others' : 'Farming')
     const minSizeFarm = [250, 200]
     const minSize = [250, 160]
     const toogleLightMode = () => {
@@ -121,26 +132,25 @@ const MissionControl = ({ className, lastVersion, currentVersion, profileId }: P
             {!lightMode && <div className={`vstack`}>
                 {config && (
                     <>
-                        <TabControl activeMode={config.mode} onSelect={handleTabSelect}>
-                            <Tab mode="Farming" image={ImageFarm} />
-                            <Tab mode="Support" image={ImageSupport} />
-                            <Tab mode="AutoShout" image={ImageShout} />
+                        <TabControl>
+                            <Tab label="刷怪" tabKey="Farming" checked={isFarming} active={displayTab === 'Farming'} onToggle={toggleFarming} onSelect={() => setActiveTab('Farming')} />
+                            <Tab label="辅助" tabKey="Support" checked={isSupport} active={displayTab === 'Support'} onToggle={toggleSupport} onSelect={() => setActiveTab('Support')} />
+                            <Tab label="其他" tabKey="Others" checked={isOthers} active={displayTab === 'Others'} onToggle={toggleOthers} onSelect={() => setActiveTab('Others')} />
                         </TabControl>
                         <div className="config-container">
-                            {config?.mode === 'Farming' && (<FarmingConfig botState={farmingState} botStopWatch={farmStopWatch.watch} info={info} config={config.farming_config} onChange={makeConfigUpdater('farming_config')} />)}
-                            {config?.mode === 'Support' && (<SupportConfig botState={supportState} botStopWatch={suppStopWatch.watch} info={info} config={config.support_config} onChange={makeConfigUpdater('support_config')} profileId={profileId} />)}
-                            {config?.mode === 'AutoShout' && (<ShoutConfig config={config.shout_config} onChange={makeConfigUpdater('shout_config')} />)}
+                            {displayTab === 'Farming' && (<FarmingConfig botState={farmingState} botStopWatch={farmStopWatch.watch} info={info} config={config.farming_config} onChange={makeConfigUpdater('farming_config')} />)}
+                            {displayTab === 'Support' && (<SupportConfig botState={supportState} botStopWatch={suppStopWatch.watch} info={info} config={config.support_config} onChange={makeConfigUpdater('support_config')} profileId={profileId} />)}
+                            {displayTab === 'Others' && (<OthersConfig config={config} onChange={emitConfig} />)}
                         </div>
                     </>
                 )}
 
 
                 <div className="footer">
-                    <div className="sm footerCombinedBtn">
-                        {!isNil(config?.mode) && <div className="btn sm" onClick={toogleLightMode}>精简</div>}
-                        {!isNil(config?.mode) && <div className="btn sm" onClick={() => {invoke("focus_client")}}>聚焦</div>}
+                    <div className="footerCombinedBtn">
+                        <div className="btn sm" onClick={toogleLightMode}>精简</div>
+                        <div className={`btn start ${!anyChecked ? 'disabled' : ''}`} onClick={() => { if (anyChecked) setRunningToggle() }}>{config?.is_running ? '停止' : '开始'}</div>
                     </div>
-                    {!isNil(config?.mode) && <div className="btn" onClick={setRunningToggle}>{config?.is_running ? '停止' : '开始'}</div>}
                 </div>
                 <div className="log-container">
                     <div className="log-content" ref={logContentRef}>
@@ -154,15 +164,21 @@ const MissionControl = ({ className, lastVersion, currentVersion, profileId }: P
 
             {lightMode &&
                 <div className="lightmode">
-                       {config?.mode !== "AutoShout" && <div className={"stateDisplay"}>
-                            状态：{config?.mode === "Farming"? farmingState : supportState}
-                        </div>}
+                    {config && (
+                        <TabControl>
+                            <Tab label="刷怪" tabKey="Farming" checked={isFarming} active={displayTab === 'Farming'} onToggle={toggleFarming} onSelect={() => setActiveTab('Farming')} />
+                            <Tab label="辅助" tabKey="Support" checked={isSupport} active={displayTab === 'Support'} onToggle={toggleSupport} onSelect={() => setActiveTab('Support')} />
+                            <Tab label="其他" tabKey="Others" checked={isOthers} active={displayTab === 'Others'} onToggle={toggleOthers} onSelect={() => setActiveTab('Others')} />
+                        </TabControl>
+                    )}
+                    {config?.mode !== "AutoShout" && <div className={"stateDisplay"}>
+                        状态：{config?.mode === "Farming"? farmingState : supportState}
+                    </div>}
                     <div className="btn sm" id="back" onClick={toogleLightMode}>{"<-"}</div>
-                    <div className="btn sm" onClick={() => {invoke("focus_client")}}>聚焦</div>
                     {config?.mode === "Farming" && <div className="btn sm" onClick={handleToggle}>
                     {config?.farming_config.is_stop_fighting? "🛑" : "✅" }🎯
                     </div>}
-                    <div className="btn sm" onClick={setRunningToggle}>{config?.is_running ? '停止' : '开始'}</div>
+                    <div className={`btn sm ${!anyChecked ? 'disabled' : ''}`} onClick={() => { if (anyChecked) setRunningToggle() }}>{config?.is_running ? '停止' : '开始'}</div>
                 </div>
             }
             {/* <div className="container" style={{ width: `${imageData.width}px`, height: `${imageData.height}px` }}>
@@ -236,7 +252,7 @@ export default styled(MissionControl)`
         box-shadow: 0 .1rem .1rem 0 hsla(0,0%,0%,1);
         border: 1px solid hsl(0,0%,10%);
         z-index: 0;
-        width: calc(min(500px, max(250px, 50vw)));
+        width: calc(min(640px, max(320px, 76vw)));
 
 
         &--slotbar {
@@ -323,7 +339,7 @@ export default styled(MissionControl)`
             cursor: pointer;
             user-select: none;
             padding: .25rem .5rem;
-            width: calc(min(500px, max(250px, 40vw)));
+            width: calc(min(640px, max(320px, 76vw)));
             text-align: center;
             border-radius: 0.25rem;
             color: white;
@@ -339,17 +355,39 @@ export default styled(MissionControl)`
                 border: 1px solid hsl(0,0%,10%);
                 box-shadow: 0 .1rem .1rem 0 hsla(0,0%,0%,1), 0 .5rem 2rem 0 hsla(0,0%,0%,.25), 0 2rem 2rem 0 hsla(0,0%,0%,.25);
             }
+
+            &.disabled {
+                opacity: .45;
+                cursor: not-allowed;
+
+                &:hover {
+                    background: hsla(203, 100%, 0%, .75);
+                    box-shadow: 0 .1rem .1rem 0 hsla(0,0%,0%,1);
+                }
+            }
         }
 
 
     }
 
     & .footerCombinedBtn {
-
+        width: calc(min(640px, max(320px, 76vw)));
         display: flex;
         flex-direction: row;
+        gap: 0.35rem;
+
         & .btn {
-            width: 50%;
+            width: auto;
+        }
+
+        & .btn.sm {
+            flex: 0 0 auto;
+            font-size: 1rem;
+            padding: .25rem .75rem;
+        }
+
+        & .btn.start {
+            flex: 1 1 auto;
         }
     }
 
@@ -373,7 +411,7 @@ export default styled(MissionControl)`
     }
 
     & .log-content {
-        height: 75px;
+        height: 40px;
         overflow-y: auto;
         padding: 0.25rem 0.5rem;
         font-family: 'Consolas', 'Monaco', monospace;

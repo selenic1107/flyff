@@ -174,7 +174,6 @@ impl<'a> Behavior<'a> for SupportBehavior<'a> {
             };
 
             if should_check_buffs {
-            loop {
                 // 统计当前 Buff 数量和配置数量
                 let (current_buffs, detected_buffs) = self.count_current_buffs(config, image);
                 let configured_buffs = self.count_configured_buffs(config);
@@ -187,30 +186,26 @@ impl<'a> Behavior<'a> for SupportBehavior<'a> {
                     }
                     self.buff_cycle_checked.clear();
                     self.last_buff_cycle_complete = Some(Instant::now());
-                    break;
-                }
-
-                // 当前 Buff 数量 < 配置数量，需要继续检查/施放
-                let next_buff = self.get_next_buff_slot(config, &detected_buffs);
-                match next_buff {
-                    Some(slot_index) => {
-                        self.buff_cycle_checked.push(slot_index);
-                        self.send_buff(config, Some(slot_index), false, image);
-                        // 如果施放了 Buff，等待施法完成后再检查下一个
-                        break;
-                    }
-                    None => {
-                        // 所有 Buff 槽位都已检查完毕，但 Buff 数量仍不足，重置周期继续检查
-                        slog::debug!(self.logger, "所有Buff槽位已检查但数量不足，重置周期";
-                            "已检查数量" => self.buff_cycle_checked.len(),
-                            "当前Buff" => current_buffs,
-                            "配置Buff" => configured_buffs);
-                        self.buff_cycle_checked.clear();
-                        self.last_buff_cycle_complete = Some(Instant::now());
-                        break;
+                } else {
+                    // 当前 Buff 数量 < 配置数量，需要继续检查/施放
+                    let next_buff = self.get_next_buff_slot(config, &detected_buffs);
+                    match next_buff {
+                        Some(slot_index) => {
+                            self.buff_cycle_checked.push(slot_index);
+                            self.send_buff(config, Some(slot_index), false, image);
+                            // 如果施放了 Buff，等待施法完成后再检查下一个
+                        }
+                        None => {
+                            // 所有 Buff 槽位都已检查完毕，但 Buff 数量仍不足，重置周期继续检查
+                            slog::debug!(self.logger, "所有Buff槽位已检查但数量不足，重置周期";
+                                "已检查数量" => self.buff_cycle_checked.len(),
+                                "当前Buff" => current_buffs,
+                                "配置Buff" => configured_buffs);
+                            self.buff_cycle_checked.clear();
+                            self.last_buff_cycle_complete = Some(Instant::now());
+                        }
                     }
                 }
-            }
             }
         }
 
@@ -478,7 +473,7 @@ impl SupportBehavior<'_> {
         None
     }
 
-    /// 获取下一个未检查的 BuffSkill 槽位（跳过无检测点、已检查、已检测到的）
+    /// 获取下一个未检查的 BuffSkill 槽位（跳过无检测点、已检查、已检测到的、不对目标的）
     fn get_next_buff_slot(&self, config: &SupportConfig, detected_buffs: &[(usize, usize)]) -> Option<(usize, usize)> {
         for bar in 0..9 {
             let slots = config.slots(bar);
@@ -488,6 +483,10 @@ impl SupportBehavior<'_> {
                     continue;
                 }
                 if !slot.slot_enabled() {
+                    continue;
+                }
+                // 跳过不对目标施放的Buff（仅对自己）
+                if !slot.buff_on_target() {
                     continue;
                 }
                 // 跳过无检测点的Buff
@@ -526,6 +525,10 @@ impl SupportBehavior<'_> {
                 if !slot.slot_enabled() {
                     continue;
                 }
+                // 跳过不对目标施放的Buff（仅对自己）
+                if !slot.buff_on_target() {
+                    continue;
+                }
                 // 只检测有检测点的Buff
                 if let Some(points) = slot.buff_detection_points() {
                     if image.is_buff_active(points, tolerance, base_x, base_y, self.logger).is_some() {
@@ -538,13 +541,17 @@ impl SupportBehavior<'_> {
         (count, detected)
     }
 
-    /// 统计已配置的 BuffSkill 数量（只计有检测点的启用BuffSkill）
+    /// 统计已配置的 BuffSkill 数量（只计有检测点的启用BuffSkill，且对目标施放）
     fn count_configured_buffs(&self, config: &SupportConfig) -> u8 {
         let mut count = 0u8;
         for bar in 0..9 {
             let slots = config.slots(bar);
             for slot in &slots {
                 if slot.get_slot_type() == SlotType::BuffSkill && slot.slot_enabled() {
+                    // 跳过不对目标施放的Buff（仅对自己）
+                    if !slot.buff_on_target() {
+                        continue;
+                    }
                     // 只计有检测点的Buff
                     if slot.buff_detection_points().is_some() {
                         count += 1;

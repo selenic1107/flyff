@@ -1,51 +1,57 @@
 import styled from 'styled-components'
 
-import { ModeModel } from '../models/BotConfig'
+export type TabKey = 'Farming' | 'Support' | 'Others'
 
 type Props = {
     className?: string,
-    image: string,
-    mode: ModeModel,
-    activeMode?: ModeModel,
-    onSelect?: (mode: ModeModel) => void,
+    label: string,
+    tabKey: TabKey,
+    checked: boolean,
+    active: boolean,
+    onToggle: () => void,
+    onSelect: () => void,
 }
 
-const Tab = ({ className, image, mode, activeMode, onSelect }: Props) => {
+const Tab = ({ className, label, checked, active, onToggle, onSelect }: Props) => {
     return (
-        <div className={[className, activeMode === mode ? `${className}--active` : ''].join(' ').trim()} onClick={() => onSelect?.(mode)}>
-            <img src={image} alt="" />
+        <div className={[className, active ? `${className}--active` : ''].join(' ').trim()} onClick={onSelect}>
+            <input
+                type="checkbox"
+                checked={checked}
+                onClick={e => { e.stopPropagation(); onToggle() }}
+                onChange={() => {}}
+            />
+            <span>{label}</span>
         </div>
     )
 }
 
 export default styled(Tab)`
     cursor: pointer;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.75rem;
     border-radius: .25rem;
-    overflow: hidden;
-    height: 75px;
-    transition: all .25s ease;
-    filter: grayscale(100%);
-    opacity: 0.9;
-    
-    &--active {
-        filter: grayscale(0%);
-        
-        img {
-            border: 2px solid white;
-            border-radius: .25rem;
-        }
+    color: hsl(0,0%,80%);
+    background: hsla(203, 100%, 0%, .6);
+    border: 1px solid hsl(0,0%,15%);
+    transition: all .15s ease;
+
+    & input {
+        cursor: pointer;
+        margin: 0;
     }
-    
+
     &:hover {
-        transform: scale(1.05);
-        filter: grayscale(0%);
+        color: white;
+        background: hsla(203, 100%, 25%, .6);
     }
-    
-    & img {
-        width: 100%;
-        height: 75px;
-        object-fit: scale-down;
-        border-radius: .25rem;
-        backdrop-filter: blur(.5rem);
+
+    &--active {
+        color: white;
+        border: 1px solid white;
+        background: hsla(203, 100%, 35%, .6);
     }
 `

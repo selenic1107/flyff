@@ -1,20 +1,14 @@
 import React from 'react'
 import styled from 'styled-components'
 
-import { ModeModel } from '../models/BotConfig'
-
 type Props = React.PropsWithChildren<{
     className?: string,
-    activeMode?: ModeModel,
-    onSelect: (mode: ModeModel) => void,
 }>
 
-const TabControl = ({ className, children, activeMode, onSelect }: Props) => {
+const TabControl = ({ className, children }: Props) => {
     return (
         <div className={className}>
-            {React.Children.map(children, child => (
-                React.cloneElement(child as React.ReactElement, { activeMode, onSelect })
-            ))}
+            {children}
         </div>
     )
 }
@@ -22,6 +16,7 @@ const TabControl = ({ className, children, activeMode, onSelect }: Props) => {
 export default styled(TabControl)`
     display: flex;
     align-items: center;
-    gap: 1rem;
+    justify-content: center;
+    gap: 0.5rem;
     padding: 0;
 `

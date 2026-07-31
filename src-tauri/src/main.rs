@@ -163,8 +163,8 @@ fn toggle_main_size(
     }
     let win_size = win_size.unwrap();
 
-    let default_width = 550;
-    let default_height = 630;
+    let default_width = 700;
+    let default_height = 760;
 
     let min_width = size[0];
     let min_height = size[1];
@@ -511,6 +511,8 @@ fn start_bot(profile_id: String, state: tauri::State<AppState>, app_handle: taur
 
         let mut last_mode: Option<BotMode> = None;
         let mut last_is_running: Option<bool> = None;
+        // 上一次"喊话应并行运行"状态（others_enabled && mode != AutoShout），None 表示未初始化/已停止
+        let mut last_shout_running: Option<bool> = None;
         let mut frontend_info: Arc<RwLock<FrontendInfo>> = Arc::new(
             RwLock::new(FrontendInfo::deserialize_or_default())
         );
@@ -554,6 +556,11 @@ fn start_bot(profile_id: String, state: tauri::State<AppState>, app_handle: taur
                                 BotMode::Support => support_behavior.interupt(config),
                                 BotMode::AutoShout => shout_behavior.interupt(config),
                             }
+                            // 停止时若喊话并行运行中，一并停止，防止下次启动残留旧状态
+                            if last_shout_running == Some(true) {
+                                shout_behavior.interupt(config);
+                            }
+                            last_shout_running = None;
                             last_is_running = None;
                         }
                         if !window.is_resizable().unwrap() {
@@ -567,6 +574,8 @@ fn start_bot(profile_id: String, state: tauri::State<AppState>, app_handle: taur
                 }
 
                 // Check if mode is different from last mode
+                // 先在 match 前保存 mode 判断，match 会 move 掉 mode
+                let mode_is_autoshout = mode == BotMode::AutoShout;
                 if let Some(last_mode_value) = last_mode.as_mut() {
                     if &mode != last_mode_value {
                         slog::info!(logger, "模式已切换"; "旧模式" => last_mode_value.to_string(), "新模式" => mode.to_string());
@@ -586,6 +595,19 @@ fn start_bot(profile_id: String, state: tauri::State<AppState>, app_handle: taur
                         }
                         last_mode = None;
                     }
+                }
+
+                // "其他"（喊话）并行运行状态管理：必须在模式切换之后执行，确保 stop/start 顺序正确
+                // AutoShout 模式由上方模式切换管理，此处只处理其他模式的并行喊话
+                let want_shout = config.others_enabled() && !mode_is_autoshout;
+                if last_shout_running != Some(want_shout) {
+                    if want_shout {
+                        slog::debug!(logger, "并行喊话已启用");
+                        shout_behavior.start(config);
+                    } else {
+                        shout_behavior.stop(config);
+                    }
+                    last_shout_running = Some(want_shout);
                 }
 
                 if !config.farming_config().is_stop_fighting() {
@@ -675,6 +697,8 @@ fn start_bot(profile_id: String, state: tauri::State<AppState>, app_handle: taur
                     continue;
                 }
 
+                // "其他"（喊话）并行执行标记：勾选了其他且当前模式不是纯喊话
+                let others_parallel = config.others_enabled() && mode != BotMode::AutoShout;
                 match mode {
                     BotMode::Farming => {
                         farming_behavior.run_iteration(
@@ -697,6 +721,14 @@ fn start_bot(profile_id: String, state: tauri::State<AppState>, app_handle: taur
                             &mut image_analyzer
                         );
                     }
+                }
+                // 同一 tick 内追加执行喊话（间隔检查在 shout_behavior 内部）
+                if others_parallel {
+                    shout_behavior.run_iteration(
+                        &mut frontend_info_mut,
+                        config,
+                        &mut image_analyzer
+                    );
                 }
                 frontend_info = Arc::new(RwLock::new(frontend_info_mut));
                 // Send infos to frontend

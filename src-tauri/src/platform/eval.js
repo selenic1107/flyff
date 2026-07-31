@@ -160,7 +160,7 @@ function updateBuffOverlay(data) {
         // 按键标签：图标下边缘 + 48px
         const labelTop = cy + 10 + 48
         const label = document.createElement('div')
-        label.style.cssText = `position:absolute;left:${cx - 16}px;top:${labelTop}px;font:bold 11px monospace;color:#fff;background:rgba(0,0,0,0.75);padding:1px 4px;border-radius:2px;white-space:nowrap;`
+        label.style.cssText = `position:absolute;left:${cx - 12}px;top:${labelTop}px;max-width:24px;font:bold 9px monospace;color:#fff;background:rgba(0,0,0,0.75);padding:1px 2px;border-radius:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;`
         label.textContent = b.key_label
         container.appendChild(label)
     }

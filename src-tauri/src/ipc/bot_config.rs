@@ -79,6 +79,8 @@ impl SlotBar {
                     && slot.slot_enabled
                     && slot.slot_threshold.unwrap_or(100) >= threshold.unwrap_or(0)
                     && last_slots_usage[slot_bar_index][*index].is_none()
+                    // 自 Buff 只选勾了"对自己"的 BuffSkill（缺省 true 兼容旧配置）
+                    && (slot_type != SlotType::BuffSkill || slot.self_buff_in_party())
             })
             .min_by(|x, y| x.1.slot_threshold.cmp(&y.1.slot_threshold))
             //.choose(rng)
@@ -136,6 +138,12 @@ pub struct Slot {
     slot_enabled: bool,
     /// Buff 检测点列表，每个点包含相对偏移和期望颜色（定义单个图标内的特征点）
     buff_detection_points: Option<Vec<BuffDetectionPoint>>,
+    /// 该 Buff 是否对目标施放（缺省 true，旧配置兼容；false 时仅对自己）
+    buff_on_target: Option<bool>,
+    /// 该 Buff 是否在队伍模式下对自己施放（缺省 true，旧配置兼容；false 时不参与自 Buff）
+    self_buff_in_party: Option<bool>,
+    /// Buff 行顺序号（前端按此排序渲染技能行，缺省回退槽位索引）
+    buff_order: Option<u32>,
 }
 
 impl Default for Slot {
@@ -146,6 +154,9 @@ impl Default for Slot {
             slot_threshold: None,
             slot_enabled: true,
             buff_detection_points: None,
+            buff_on_target: None,
+            self_buff_in_party: None,
+            buff_order: None,
         }
     }
 }
@@ -165,6 +176,16 @@ impl Slot {
 
     pub fn buff_detection_points(&self) -> Option<&Vec<BuffDetectionPoint>> {
         self.buff_detection_points.as_ref()
+    }
+
+    /// 是否对目标施放 Buff（缺省 true，旧配置兼容）
+    pub fn buff_on_target(&self) -> bool {
+        self.buff_on_target.unwrap_or(true)
+    }
+
+    /// 是否在队伍模式下对自己施放 Buff（缺省 true，旧配置兼容）
+    pub fn self_buff_in_party(&self) -> bool {
+        self.self_buff_in_party.unwrap_or(true)
     }
 
     pub fn get_slot_type(&self) -> SlotType {
@@ -553,6 +574,9 @@ pub struct BotConfig {
     /// The bot mode
     mode: Option<BotMode>,
 
+    /// 是否并行启用"其他"（喊话）功能（缺省 false）
+    others_enabled: Option<bool>,
+
     farming_config: FarmingConfig,
     support_config: SupportConfig,
     shout_config: ShoutConfig,
@@ -590,6 +614,11 @@ impl BotConfig {
 
     pub fn mode(&self) -> Option<BotMode> {
         self.mode.clone()
+    }
+
+    /// 是否并行启用"其他"（喊话）功能（缺省 false）
+    pub fn others_enabled(&self) -> bool {
+        self.others_enabled.unwrap_or(false)
     }
 
     /// Serialize config to disk

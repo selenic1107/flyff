@@ -1,6 +1,6 @@
 import styled from 'styled-components'
 
-import { getBuffIconByKey, SlotModel, SlotType, slotTypes, SLOT_SIZE_PX, translateDesc, translateType } from '../models/BotConfig'
+import { SlotModel, SlotType, slotTypes, SLOT_SIZE_PX, translateDesc, translateType } from '../models/BotConfig'
 
 type Props = {
     className?: string,
@@ -18,14 +18,8 @@ const Slot = ({ className, type = 'Unused', index, onChange, toggleSlotModal, in
         onChange?.(nextType)
     }
     
-    // 对于 BuffSkill，使用对应快捷键的图标
+    // 图标/符号
     let symbolOrIcon = translateType(type)
-    if (type === 'BuffSkill') {
-        const buffIcon = getBuffIconByKey(indexName)
-        if (buffIcon) {
-            symbolOrIcon = buffIcon
-        }
-    }
     
     const useIcon = symbolOrIcon.startsWith('data:') || symbolOrIcon.includes('static');
     var styleInline = {border: '1px solid hsl(48,58%,43%)'};

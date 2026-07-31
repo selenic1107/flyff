@@ -7,8 +7,11 @@ import ConfigTableRow from '../config/ConfigTableRow'
 import NumericInput from '../config/NumericInput'
 import ColorSelector from '../config/ColorSelector'
 
-import SlotBar from '../SlotBar'
-import { createSlotBars, FarmingConfigModel } from '../../models/BotConfig'
+import SkillRow from '../config/SkillRow'
+import BuffRows from '../config/BuffRows'
+import CollapsibleSection from '../config/CollapsibleSection'
+import { createSlotBars, FarmingConfigModel, SlotBars, SlotType } from '../../models/BotConfig'
+import { findSlotIndexByType, usedSlotIndices } from '../config/hotkey'
 import { useEffect, useRef, useState } from 'react'
 import { FrontendInfoModel } from '../../models/FrontendInfo'
 import Modal from '../Modal'
@@ -79,9 +82,37 @@ const FarmingConfig = ({ className, info, config, onChange, botStopWatch, botSta
     const globalKPM = ((info?.enemy_kill_count?? 0) / Math.round(Number(botStopWatch?.timer ?? 0) / 60000)).toFixed(2)
     const globalKPH = (Number(globalKPM) * 60).toFixed(2)
 
+    // 技能栏（bar 0）编辑辅助
+    const slotBars = config.slot_bars
+    const updateSlotBars = (next: SlotBars) => onChange({ ...config, slot_bars: next })
+    const updateSlotBarsFn = (updater: (prev: SlotBars) => SlotBars) => {
+        const current = config.slot_bars
+        const next = updater(current!)
+        onChange({ ...config, slot_bars: next })
+    }
+    const used = usedSlotIndices(slotBars)
+    const idxOf = (type: SlotType) => findSlotIndexByType(slotBars, type)
+    const occ = (self: number) => used.filter(i => i !== self)
+
     return (
         <div className={className}>
-            <SlotBar botMode="farming" config={config} onChange={onChange} />
+            <div className="skill-config">
+                <CollapsibleSection title="挂机技能">
+                    <SkillRow label="攻击" type="AttackSkill" slotBars={slotBars} onChange={updateSlotBars}
+                        currentIndex={idxOf('AttackSkill')} occupied={occ(idxOf('AttackSkill'))} showCooldown />
+                    <SkillRow label="AOE" type="AOEAttackSkill" slotBars={slotBars} onChange={updateSlotBars}
+                        currentIndex={idxOf('AOEAttackSkill')} occupied={occ(idxOf('AOEAttackSkill'))} showCooldown />
+                </CollapsibleSection>
+                <CollapsibleSection title="buff技能">
+                    <BuffRows slotBars={slotBars} onChange={updateSlotBars} slotBarsUpdater={updateSlotBarsFn} />
+                </CollapsibleSection>
+                <CollapsibleSection title="拾取设置">
+                    <SkillRow label="拾取" type="PickupMotion" slotBars={slotBars} onChange={updateSlotBars}
+                        currentIndex={idxOf('PickupMotion')} occupied={occ(idxOf('PickupMotion'))} />
+                    <SkillRow label="宠物" type="PickupPet" slotBars={slotBars} onChange={updateSlotBars}
+                        currentIndex={idxOf('PickupPet')} occupied={occ(idxOf('PickupPet'))} showCooldown />
+                </CollapsibleSection>
+            </div>
             {/* DEBUG */}
             <YesNoModal isShowing={resetSlotYesNo.isShown} hide={resetSlotYesNo.close}
                 title={<h4>确认重置技能槽，此操作不可撤销</h4>}
@@ -298,5 +329,9 @@ const FarmingConfig = ({ className, info, config, onChange, botStopWatch, botSta
 export default styled(FarmingConfig)`
     & .modalCenteredContent {
         text-align: center;
+    }
+    & .skill-config {
+        width: calc(min(640px, max(320px, 76vw)));
+        margin: 0 auto;
     }
 `
