@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 <div align=right>
   <a href="README.中文.md">中文</a> | <a href="README.de.md">Deutsch</a>
 </div>
@@ -142,3 +143,7 @@ It's a client with semi-autonomous automation features.
 
 <!-- Disclaimer -->
 <small>Disclaimer: We are NOT affiliated with Gala Lab Corp., Sniegu Technologies SAS or Flyff Universe.</small>
+=======
+# flyff
+一个自动化脚本
+>>>>>>> 631b9f754c39008cd02962684537b529b51f9bec
